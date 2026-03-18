@@ -1,0 +1,109 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>ScrollSnap</title>
+    <!-- Material Symbols e Roboto via Google Fonts -->
+    <link
+      href="https://fonts.googleapis.com/css2?family=Roboto:wght@400;500;700&family=Material+Symbols+Rounded:opsz,wght,FILL,GRAD@24,400,1,0&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="popup.css" />
+  </head>
+  <body>
+    <!-- ─── Header ─────────────────────────── -->
+    <header class="app-header" role="banner">
+      <div class="app-header__logo" aria-hidden="true">
+        <img src="icons/icon48.png" alt="ScrollSnap icon" width="32" height="32" />
+      </div>
+      <div class="app-header__text">
+        <h1 class="app-header__title">ScrollSnap</h1>
+        <p class="app-header__subtitle">Captura de Página Completa</p>
+      </div>
+    </header>
+
+    <!-- ─── Conteúdo Principal ─────────────── -->
+    <main class="app-main" role="main">
+
+      <!-- Área de informações -->
+      <section class="info-card" aria-label="Informações">
+        <span class="material-symbols-rounded info-card__icon" aria-hidden="true">info</span>
+        <p class="info-card__text">
+          Clique no botão abaixo para capturar<br>a página inteira, do topo ao rodapé.
+        </p>
+      </section>
+
+      <!-- Botão principal de captura -->
+      <button
+        id="btn-capture"
+        class="md-btn md-btn--filled"
+        type="button"
+        aria-label="Iniciar captura de tela completa"
+      >
+        <span class="material-symbols-rounded md-btn__icon" aria-hidden="true">screenshot_monitor</span>
+        <span class="md-btn__label">Capturar Página Completa</span>
+      </button>
+
+      <!-- ─── Área de Progresso ─────────────── -->
+      <div
+        id="progress-section"
+        class="progress-section"
+        role="status"
+        aria-live="polite"
+        aria-hidden="true"
+      >
+        <!-- Barra de progresso linear MD3 -->
+        <div class="progress-bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+          <div id="progress-fill" class="progress-bar__fill"></div>
+        </div>
+        <p id="progress-label" class="progress-section__label">Iniciando captura…</p>
+      </div>
+
+      <!-- ─── Área de Resultado ─────────────── -->
+      <div
+        id="result-section"
+        class="result-section"
+        role="region"
+        aria-label="Resultado da captura"
+        aria-hidden="true"
+      >
+        <span class="material-symbols-rounded result-section__icon" aria-hidden="true">check_circle</span>
+        <p class="result-section__text">Captura concluída!</p>
+        <a
+          id="download-link"
+          class="md-btn md-btn--tonal"
+          href="#"
+          download
+          aria-label="Baixar imagem capturada"
+        >
+          <span class="material-symbols-rounded md-btn__icon" aria-hidden="true">download</span>
+          <span class="md-btn__label">Baixar imagem PNG</span>
+        </a>
+      </div>
+
+      <!-- ─── Área de Erro ──────────────────── -->
+      <div
+        id="error-section"
+        class="error-section"
+        role="alert"
+        aria-hidden="true"
+      >
+        <span class="material-symbols-rounded error-section__icon" aria-hidden="true">error</span>
+        <p id="error-message" class="error-section__text">Ocorreu um erro.</p>
+        <button id="btn-retry" class="md-btn md-btn--outlined" type="button">
+          <span class="material-symbols-rounded md-btn__icon" aria-hidden="true">refresh</span>
+          <span class="md-btn__label">Tentar novamente</span>
+        </button>
+      </div>
+
+    </main>
+
+    <!-- ─── Footer ─────────────────────────── -->
+    <footer class="app-footer" role="contentinfo">
+      <p>ScrollSnap v1.0.0 · Dados 100% locais</p>
+    </footer>
+
+    <script src="popup.js"></script>
+  </body>
+</html>

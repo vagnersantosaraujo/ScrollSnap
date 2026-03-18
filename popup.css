@@ -1,0 +1,320 @@
+/**
+ * popup.css — ScrollSnap
+ * Material Design 3 — Esquema de Cores Azul Google
+ */
+
+/* ─── Variáveis MD3 ──────────────────────────────────────────────────────────── */
+:root {
+  /* Cores do sistema MD3 */
+  --md-sys-color-primary:           #1A73E8;
+  --md-sys-color-on-primary:        #FFFFFF;
+  --md-sys-color-primary-container: #D3E4FD;
+  --md-sys-color-on-primary-container: #001D35;
+  --md-sys-color-secondary:         #5F6368;
+  --md-sys-color-surface:           #FFFFFF;
+  --md-sys-color-surface-variant:   #F1F3F4;
+  --md-sys-color-on-surface:        #202124;
+  --md-sys-color-on-surface-variant:#5F6368;
+  --md-sys-color-outline:           #DADCE0;
+  --md-sys-color-error:             #B00020;
+  --md-sys-color-on-error:          #FFFFFF;
+  --md-sys-color-error-container:   #FDECEA;
+  --md-sys-color-success:           #1E8E3E;
+  --md-sys-color-success-container: #E6F4EA;
+
+  /* Elevação */
+  --md-sys-elevation-1: 0 1px 2px rgba(0,0,0,.1), 0 1px 3px 1px rgba(0,0,0,.07);
+  --md-sys-elevation-2: 0 1px 2px rgba(0,0,0,.1), 0 2px 6px 2px rgba(0,0,0,.1);
+
+  /* Formas */
+  --md-sys-shape-corner-small:      8px;
+  --md-sys-shape-corner-medium:     12px;
+  --md-sys-shape-corner-large:      16px;
+  --md-sys-shape-corner-extra-large:28px;
+  --md-sys-shape-corner-full:       9999px;
+
+  /* Transições */
+  --md-sys-motion-duration-short:   150ms;
+  --md-sys-motion-duration-medium:  250ms;
+  --md-sys-motion-easing-standard:  cubic-bezier(0.2, 0, 0, 1);
+}
+
+/* ─── Reset e Base ───────────────────────────────────────────────────────────── */
+*, *::before, *::after {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+html, body {
+  width: 380px;
+  font-family: 'Roboto', system-ui, sans-serif;
+  background-color: var(--md-sys-color-surface);
+  color: var(--md-sys-color-on-surface);
+  -webkit-font-smoothing: antialiased;
+  overflow-x: hidden;
+}
+
+/* ─── Header ─────────────────────────────────────────────────────────────────── */
+.app-header {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 18px 20px 14px;
+  background: linear-gradient(135deg, var(--md-sys-color-primary) 0%, #1557B0 100%);
+  color: var(--md-sys-color-on-primary);
+}
+
+.app-header__logo img {
+  border-radius: var(--md-sys-shape-corner-small);
+  display: block;
+}
+
+.app-header__title {
+  font-size: 20px;
+  font-weight: 700;
+  letter-spacing: -0.3px;
+  line-height: 1.2;
+}
+
+.app-header__subtitle {
+  font-size: 12px;
+  font-weight: 400;
+  opacity: 0.85;
+  margin-top: 2px;
+}
+
+/* ─── Main ───────────────────────────────────────────────────────────────────── */
+.app-main {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 16px;
+  padding: 20px;
+}
+
+/* ─── Info Card ──────────────────────────────────────────────────────────────── */
+.info-card {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 12px 14px;
+  background-color: var(--md-sys-color-primary-container);
+  border-radius: var(--md-sys-shape-corner-medium);
+}
+
+.info-card__icon {
+  color: var(--md-sys-color-primary);
+  font-size: 20px;
+  flex-shrink: 0;
+  margin-top: 1px;
+}
+
+.info-card__text {
+  font-size: 13px;
+  color: var(--md-sys-color-on-primary-container);
+  line-height: 1.5;
+}
+
+/* ─── Botões MD3 ─────────────────────────────────────────────────────────────── */
+.md-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 0 24px;
+  height: 44px;
+  border: none;
+  border-radius: var(--md-sys-shape-corner-full);
+  cursor: pointer;
+  font-family: inherit;
+  font-size: 14px;
+  font-weight: 500;
+  letter-spacing: 0.1px;
+  text-decoration: none;
+  position: relative;
+  overflow: hidden;
+  transition:
+    background-color var(--md-sys-motion-duration-short) var(--md-sys-motion-easing-standard),
+    box-shadow var(--md-sys-motion-duration-short) var(--md-sys-motion-easing-standard),
+    opacity var(--md-sys-motion-duration-short);
+  -webkit-tap-highlight-color: transparent;
+  user-select: none;
+  width: 100%;
+}
+
+/* Ripple state layer */
+.md-btn::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background-color: currentColor;
+  opacity: 0;
+  transition: opacity var(--md-sys-motion-duration-short);
+  border-radius: inherit;
+}
+.md-btn:hover::after  { opacity: 0.08; }
+.md-btn:active::after { opacity: 0.12; }
+.md-btn:focus-visible { outline: 3px solid var(--md-sys-color-primary); outline-offset: 2px; }
+
+.md-btn__icon {
+  font-size: 18px;
+}
+
+/* Filled */
+.md-btn--filled {
+  background-color: var(--md-sys-color-primary);
+  color: var(--md-sys-color-on-primary);
+  box-shadow: var(--md-sys-elevation-1);
+}
+.md-btn--filled:hover:not(:disabled) {
+  box-shadow: var(--md-sys-elevation-2);
+}
+
+/* Tonal */
+.md-btn--tonal {
+  background-color: var(--md-sys-color-primary-container);
+  color: var(--md-sys-color-primary);
+}
+
+/* Outlined */
+.md-btn--outlined {
+  background-color: transparent;
+  color: var(--md-sys-color-primary);
+  border: 1.5px solid var(--md-sys-color-outline);
+}
+
+/* Disabled */
+.md-btn:disabled {
+  opacity: 0.38;
+  cursor: not-allowed;
+  pointer-events: none;
+  box-shadow: none;
+}
+
+/* Estado carregando — spinner no ícone */
+.md-btn--loading .md-btn__icon {
+  animation: spin 0.9s linear infinite;
+}
+
+@keyframes spin {
+  from { transform: rotate(0deg); }
+  to   { transform: rotate(360deg); }
+}
+
+/* ─── Seção de Progresso ─────────────────────────────────────────────────────── */
+.progress-section {
+  display: none;
+  flex-direction: column;
+  gap: 8px;
+  opacity: 0;
+  transform: translateY(-4px);
+  transition:
+    opacity var(--md-sys-motion-duration-medium) var(--md-sys-motion-easing-standard),
+    transform var(--md-sys-motion-duration-medium) var(--md-sys-motion-easing-standard);
+}
+
+.progress-section--visible {
+  display: flex;
+  opacity: 1;
+  transform: translateY(0);
+}
+
+/* Barra de progresso linear MD3 */
+.progress-bar {
+  width: 100%;
+  height: 4px;
+  background-color: var(--md-sys-color-primary-container);
+  border-radius: var(--md-sys-shape-corner-full);
+  overflow: hidden;
+}
+
+.progress-bar__fill {
+  height: 100%;
+  width: 0%;
+  background-color: var(--md-sys-color-primary);
+  border-radius: inherit;
+  transition: width var(--md-sys-motion-duration-medium) var(--md-sys-motion-easing-standard);
+}
+
+.progress-section__label {
+  font-size: 12px;
+  color: var(--md-sys-color-on-surface-variant);
+  text-align: center;
+}
+
+/* ─── Seção de Resultado ─────────────────────────────────────────────────────── */
+.result-section {
+  display: none;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  padding: 16px;
+  background-color: var(--md-sys-color-success-container);
+  border-radius: var(--md-sys-shape-corner-medium);
+  opacity: 0;
+  transform: scale(0.96);
+  transition:
+    opacity var(--md-sys-motion-duration-medium) var(--md-sys-motion-easing-standard),
+    transform var(--md-sys-motion-duration-medium) var(--md-sys-motion-easing-standard);
+}
+
+.result-section--visible {
+  display: flex;
+  opacity: 1;
+  transform: scale(1);
+}
+
+.result-section__icon {
+  font-size: 36px;
+  color: var(--md-sys-color-success);
+}
+
+.result-section__text {
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--md-sys-color-success);
+}
+
+/* ─── Seção de Erro ──────────────────────────────────────────────────────────── */
+.error-section {
+  display: none;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  padding: 16px;
+  background-color: var(--md-sys-color-error-container);
+  border-radius: var(--md-sys-shape-corner-medium);
+  opacity: 0;
+  transition: opacity var(--md-sys-motion-duration-medium);
+}
+
+.error-section--visible {
+  display: flex;
+  opacity: 1;
+}
+
+.error-section__icon {
+  font-size: 36px;
+  color: var(--md-sys-color-error);
+}
+
+.error-section__text {
+  font-size: 13px;
+  color: var(--md-sys-color-error);
+  text-align: center;
+  line-height: 1.4;
+  max-width: 280px;
+}
+
+/* ─── Footer ─────────────────────────────────────────────────────────────────── */
+.app-footer {
+  padding: 10px 20px 14px;
+  text-align: center;
+  border-top: 1px solid var(--md-sys-color-outline);
+}
+
+.app-footer p {
+  font-size: 11px;
+  color: var(--md-sys-color-on-surface-variant);
+}

@@ -1,0 +1,24 @@
+# Dependências e artefatos desnecessários
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Pacotes de distribuição
+*.zip
+*.crx
+*.pem
+
+# Node (caso venha a usar ferramentas de build)
+node_modules/
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+
+# Editores
+.vscode/
+.idea/
+*.suo
+*.ntvs*
+*.njsproj
+*.sln
+*.sw?
