@@ -23,8 +23,13 @@ async function ensureContentScriptInjected(tabId) {
       target: { tabId },
       files: ["content.js"],
     });
-  } catch {
-    // Script já pode estar injetado; ignorar erro duplicado.
+  } catch (error) {
+    // Se falhar porque a página é restrita (chrome://, edge://, etc.)
+    if (error.message.includes("cannot access") || error.message.includes("restricted")) {
+      throw new Error("O ScrollSnap não pode ser usado em páginas do sistema Chrome ou na Web Store por motivos de segurança.");
+    }
+    // Para outros erros, registramos mas tentamos prosseguir se o script já estiver lá.
+    console.warn("[ScrollSnap] Aviso na injeção:", error.message);
   }
 }
 
@@ -52,8 +57,12 @@ function sendToContent(tabId, message) {
  * @returns {Promise<string>} dataUrl
  */
 async function captureViewport(tabId) {
-  const tab = await chrome.tabs.get(tabId);
-  return chrome.tabs.captureVisibleTab(tab.windowId, { format: "png" });
+  try {
+    const tab = await chrome.tabs.get(tabId);
+    return await chrome.tabs.captureVisibleTab(tab.windowId, { format: "png" });
+  } catch (error) {
+    throw new Error("Falha ao capturar a imagem da tela. Verifique se a página carregou corretamente.");
+  }
 }
 
 /**
@@ -74,8 +83,9 @@ async function captureFullPage(tabId, onProgress) {
   const totalSteps = Math.ceil(totalHeight / stepSize);
   const fragments = [];
 
-  // Oculta scrollbar para não aparecer nas capturas.
+  // Oculta scrollbar e congela elementos fixos para não aparecer em duplicidade.
   await sendToContent(tabId, { action: "HIDE_SCROLLBAR" });
+  await sendToContent(tabId, { action: "FREEZE_FIXED" });
 
   try {
     for (let step = 0; step < totalSteps; step++) {
@@ -105,7 +115,8 @@ async function captureFullPage(tabId, onProgress) {
       onProgress(percent);
     }
   } finally {
-    // Restaura scrollbar independente de erro.
+    // Restaura elementos fixos e scrollbar independente de erro.
+    await sendToContent(tabId, { action: "UNFREEZE_FIXED" });
     await sendToContent(tabId, { action: "SHOW_SCROLLBAR" });
     // Retorna ao topo da página.
     await sendToContent(tabId, { action: "SCROLL_TO", y: 0 });

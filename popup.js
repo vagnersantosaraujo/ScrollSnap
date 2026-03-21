@@ -118,7 +118,37 @@ chrome.runtime.onMessage.addListener((message) => {
   }
 });
 
-// ─── Captura ──────────────────────────────────────────────────────────────────
+/**
+ * Traduz erros técnicos do Chrome para mensagens amigáveis em português.
+ * @param {string} message
+ * @returns {string}
+ */
+function mapChromeError(message) {
+  const lowerMessage = message.toLowerCase();
+
+  if (lowerMessage.includes("could not establish connection")) {
+    return "Não foi possível conectar à página. Tente recarregá-la antes de capturar.";
+  }
+  if (lowerMessage.includes("is not allowed") || lowerMessage.includes("cannot access")) {
+    return "O ScrollSnap não pode acessar esta página (ex: páginas internas do Chrome ou Web Store).";
+  }
+  if (lowerMessage.includes("tab was closed") || lowerMessage.includes("no tab with id")) {
+    return "A aba foi fechada ou não foi encontrada durante a captura.";
+  }
+  if (lowerMessage.includes("scripting") || lowerMessage.includes("injection")) {
+    return "Erro ao injetar o script de captura. Tente novamente em outra aba.";
+  }
+  if (lowerMessage.includes("canvas") || lowerMessage.includes("too large") || lowerMessage.includes("memory")) {
+    return "A página é muito grande para a memória do navegador processar a imagem.";
+  }
+  if (lowerMessage.includes("permissions") || lowerMessage.includes("denied")) {
+    return "A extensão não tem permissão para realizar esta ação nesta aba.";
+  }
+
+  // Se for qualquer outra mensagem em inglês, retornamos um erro genérico em PT-BR
+  console.warn("[ScrollSnap] Erro nativo:", message);
+  return "Ocorreu um erro técnico inesperado. Por favor, recarregue a página e tente novamente.";
+}
 
 /**
  * Inicia o processo de captura enviando mensagem ao background.
@@ -135,12 +165,20 @@ async function startCapture() {
     }
 
     setupDownloadLink(response.dataUrl);
+    
+    // Abre a imagem em uma nova aba para visualização imediata.
+    chrome.tabs.create({ url: response.dataUrl });
+    
     setUIState("done");
   } catch (err) {
     console.error("[ScrollSnap] Erro:", err);
-    errorMessage.textContent = err instanceof Error
-      ? err.message
-      : "Ocorreu um erro inesperado. Tente novamente.";
+    let msg = "Ocorreu um erro inesperado. Tente novamente.";
+    
+    if (err instanceof Error) {
+      msg = mapChromeError(err.message);
+    }
+    
+    errorMessage.textContent = msg;
     setUIState("error");
   }
 }

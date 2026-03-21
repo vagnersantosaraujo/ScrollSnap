@@ -36,6 +36,52 @@ function loadImage(dataUrl) {
   });
 }
 
+// ─── Manipulação de Elementos Fixos/Sticky ────────────────────────────────────
+
+let frozenElements = [];
+
+/**
+ * Identifica e altera temporariamente elementos fixed/sticky para que não se repitam.
+ * É essencial que isso seja chamado quando a página está no topo (scrollY = 0).
+ */
+function freezeFixedElements() {
+  const all = document.querySelectorAll("*");
+  frozenElements = [];
+
+  for (const el of all) {
+    const style = window.getComputedStyle(el);
+    const position = style.getPropertyValue("position");
+
+    if (position === "fixed" || position === "sticky") {
+      frozenElements.push({
+        element: el,
+        originalPosition: el.style.position,
+      });
+
+      // Transformamos 'fixed' em 'absolute' para que ele role junto com a página
+      // em vez de ficar preso no topo do viewport em todos os fragmentos.
+      if (position === "fixed") {
+        el.style.setProperty("position", "absolute", "important");
+      }
+      
+      // Transformamos 'sticky' em 'relative' (ou 'static') para o mesmo efeito.
+      if (position === "sticky") {
+        el.style.setProperty("position", "relative", "important");
+      }
+    }
+  }
+}
+
+/**
+ * Restaura o posicionamento original dos elementos.
+ */
+function unfreezeFixedElements() {
+  for (const item of frozenElements) {
+    item.element.style.position = item.originalPosition;
+  }
+  frozenElements = [];
+}
+
 // ─── Manipulação de Scrollbar ─────────────────────────────────────────────────
 
 let originalOverflow = "";
@@ -122,6 +168,18 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
       return true; // Assíncrono
     }
 
+    case "FREEZE_FIXED": {
+      freezeFixedElements();
+      sendResponse({ ok: true });
+      return false;
+    }
+ 
+    case "UNFREEZE_FIXED": {
+      unfreezeFixedElements();
+      sendResponse({ ok: true });
+      return false;
+    }
+ 
     case "HIDE_SCROLLBAR": {
       hideScrollbar();
       sendResponse({ ok: true });
