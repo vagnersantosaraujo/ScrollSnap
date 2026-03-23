@@ -1,5 +1,5 @@
 /**
- * result.js — Suite de Edição Profissional v2.3: Carimbo Inteligente e SVG.
+ * result.js — Suite de Edição Profissional v3.7: Redimensionamento Universal de Objetos.
  */
 
 document.addEventListener("DOMContentLoaded", async () => {
@@ -63,6 +63,10 @@ document.addEventListener("DOMContentLoaded", async () => {
     let marqueeRect = { x: 0, y: 0, w: 0, h: 0 };
     let isCurveDragging = false;
     let activeCurveShape = null;
+    let activeCurvePointIndex = -1; // Índice do ponto sendo arrastado
+    let isResizing = false;
+    let activeResizeHandle = null; // nw, n, ne, w, e, sw, s, se
+    let activeResizeShape = null;
     const selectionMarquee = document.getElementById("selectionMarquee");
 
     function showToast(message) {
@@ -120,12 +124,16 @@ document.addEventListener("DOMContentLoaded", async () => {
                 else imgElement.src = flattenedImageDataUrl;
             } else { imgElement.src = flattenedImageDataUrl; }
         } else {
-            statusInfo.textContent = "Modo de Teste (Sem captura)";
-            // Mock básico para permitir desenho sem imagem
-            originalImageDataUrl = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+ip1sAAAAASUVORK5CYII=";
+            statusInfo.textContent = "Modo de Teste (v3.4)";
+            // Mock visível (500x500 branco)
+            const canvasMock = document.createElement('canvas');
+            canvasMock.width = 1920; canvasMock.height = 1080;
+            const ctxMock = canvasMock.getContext('2d');
+            ctxMock.fillStyle = '#FFFFFF';
+            ctxMock.fillRect(0, 0, 1920, 1080);
+            originalImageDataUrl = canvasMock.toDataURL();
             flattenedImageDataUrl = originalImageDataUrl;
             imgElement.src = originalImageDataUrl;
-            // Força inicialização do canvas
             [drawingCanvas, tempCanvas].forEach(c => { c.width = 1920; c.height = 1080; });
             redraw();
         }
@@ -218,10 +226,9 @@ document.addEventListener("DOMContentLoaded", async () => {
         } else if (shape.type === "draw") {
             return shape.points.some(p => Math.hypot(p.x - x, p.y - y) < 12);
         } else if (shape.type === "arrow") {
+            const b = getShapeBounds(shape);
             const m = 10;
-            const minX = Math.min(shape.x1, shape.x2) - m, maxX = Math.max(shape.x1, shape.x2) + m;
-            const minY = Math.min(shape.y1, shape.y2) - m, maxY = Math.max(shape.y1, shape.y2) + m;
-            return x >= minX && x <= maxX && y >= minY && y <= maxY;
+            return x >= b.x - m && x <= b.x + b.w + m && y >= b.y - m && y <= b.y + b.h + m;
         } else if (shape.type === "stamp") {
             return Math.hypot(shape.x - x, shape.y - y) < 22;
         } else if (shape.type === "text") {
@@ -250,11 +257,39 @@ document.addEventListener("DOMContentLoaded", async () => {
             // Verifica alças de curvatura primeiro
             for (let s of selectedShapes) {
                 if (s.type === "arrow") {
-                    const hx = s.cpX || (s.x1 + s.x2) / 2;
-                    const hy = s.cpY || (s.y1 + s.y2) / 2;
-                    if (Math.hypot(hx - startX, hy - startY) < 10) {
-                        isCurveDragging = true;
-                        activeCurveShape = s;
+                    const pts = s.controlPoints && s.controlPoints.length > 0 ? s.controlPoints : [{x: (s.x1 + s.x2) / 2, y: (s.y1 + s.y2) / 2}];
+                    for (let i = 0; i < pts.length; i++) {
+                        if (Math.hypot(pts[i].x - startX, pts[i].y - startY) < 12) {
+                            isCurveDragging = true;
+                            activeCurveShape = s;
+                            activeCurvePointIndex = i;
+                            if (!s.controlPoints || s.controlPoints.length === 0) {
+                                s.controlPoints = [{x: pts[i].x, y: pts[i].y}];
+                                activeCurvePointIndex = 0;
+                            }
+                            saveState();
+                            return;
+                        }
+                    }
+                }
+            }
+
+            // Verifica alças de redimensionamento (Resize Handles v3.7)
+            if (selectedShapes.length === 1) {
+                const s = selectedShapes[0];
+                const b = getShapeBounds(s);
+                const pad = 6;
+                const x = b.x - pad, y = b.y - pad, w = b.w + pad * 2, h = b.h + pad * 2;
+                const handles = {
+                    nw: {x: x, y: y}, n: {x: x + w/2, y: y}, ne: {x: x + w, y: y},
+                    w: {x: x, y: y + h/2}, e: {x: x + w, y: y + h/2},
+                    sw: {x: x, y: y + h}, s: {x: x + w/2, y: y + h}, se: {x: x + w, y: y + h}
+                };
+                for (let key in handles) {
+                    if (Math.hypot(handles[key].x - startX, handles[key].y - startY) < 10) {
+                        isResizing = true;
+                        activeResizeHandle = key;
+                        activeResizeShape = s;
                         saveState();
                         return;
                     }
@@ -292,8 +327,7 @@ document.addEventListener("DOMContentLoaded", async () => {
                             s._dragOffset = { 
                                 x1: startX - s.x1, y1: startY - s.y1, 
                                 x2: startX - s.x2, y2: startY - s.y2,
-                                cpX: s.cpX ? startX - s.cpX : null,
-                                cpY: s.cpY ? startY - s.cpY : null
+                                controlPoints: (s.controlPoints || []).map(p => ({x: startX - p.x, y: startY - p.y}))
                             };
                         } else s._dragOffset = { x: startX - (s.x || 0), y: startY - (s.y || 0) };
                     });
@@ -338,6 +372,21 @@ document.addEventListener("DOMContentLoaded", async () => {
             shapes.push({ type: "draw", points: [{x: startX, y: startY}], color: currentColor, weight: currentWeight });
         } else if (["rect", "arrow"].includes(currentTool)) {
             saveState();
+        }
+    };
+
+    editOverlay.ondblclick = (e) => {
+        if (!isEditMode || currentTool !== "move") return;
+        const rect = editOverlay.getBoundingClientRect();
+        const mx = e.clientX - rect.left;
+        const my = e.clientY - rect.top;
+        const found = selectedShapes.find(s => s.type === "arrow") || [...shapes].reverse().find(s => s.type === "arrow" && isMouseOnShape(mx, my, s));
+        if (found) {
+            saveState();
+            if (!found.controlPoints) found.controlPoints = [];
+            found.controlPoints.push({x: mx, y: my});
+            if (!selectedShapes.includes(found)) selectedShapes = [found];
+            redraw(); showToast("Ponto de curva adicionado");
         }
     };
 
@@ -393,11 +442,49 @@ document.addEventListener("DOMContentLoaded", async () => {
         if (e.clientY > window.innerHeight - SCROLL_THRESHOLD) window.scrollBy(0, SCROLL_SPEED);
         else if (e.clientY < SCROLL_THRESHOLD) window.scrollBy(0, -SCROLL_SPEED);
 
-        if (isCurveDragging && activeCurveShape) {
-            activeCurveShape.cpX = curX;
-            activeCurveShape.cpY = curY;
+        if (isResizing && activeResizeShape) {
+            const s = activeResizeShape;
+            const b = getShapeBounds(s);
+            let newX = b.x, newY = b.y, newW = b.w, newH = b.h;
+
+            if (activeResizeHandle.includes("e")) newW = curX - b.x;
+            if (activeResizeHandle.includes("w")) { newW = b.x + b.w - curX; newX = curX; }
+            if (activeResizeHandle.includes("s")) newH = curY - b.y;
+            if (activeResizeHandle.includes("n")) { newH = b.y + b.h - curY; newY = curY; }
+
+            // Restrição de tamanho mínimo
+            if (newW < 5) newW = 5; if (newH < 5) newH = 5;
+
+            // Aplica a transformação baseada no tipo
+            if (s.type === "rect") {
+                s.x = newX; s.y = newY; s.w = newW; s.h = newH;
+            } else if (s.type === "arrow") {
+                const ratioX = b.w !== 0 ? newW / b.w : 1;
+                const ratioY = b.h !== 0 ? newH / b.h : 1;
+                s.x1 = newX + (s.x1 - b.x) * ratioX; s.y1 = newY + (s.y1 - b.y) * ratioY;
+                s.x2 = newX + (s.x2 - b.x) * ratioX; s.y2 = newY + (s.y2 - b.y) * ratioY;
+                if (s.controlPoints) {
+                    s.controlPoints.forEach(p => {
+                        p.x = newX + (p.x - b.x) * ratioX;
+                        p.y = newY + (p.y - b.y) * ratioY;
+                    });
+                }
+            } else if (s.type === "draw") {
+                const ratioX = b.w !== 0 ? newW / b.w : 1;
+                const ratioY = b.h !== 0 ? newH / b.h : 1;
+                s.points.forEach(p => {
+                    p.x = newX + (p.x - b.x) * ratioX;
+                    p.y = newY + (p.y - b.y) * ratioY;
+                });
+            } else if (s.type === "text" || s.type === "stamp") {
+                // Escala proporcional baseada na maior mudança
+                const scale = Math.max(newW / b.w, newH / b.h);
+                s.weight = Math.max(1, Math.min(20, Math.round((s.weight || 2) * scale)));
+                // No caso do texto/stamp, o X/Y é o centro ou base, então ajustamos a posição
+                s.x = newX + newW/2; s.y = newY + newH/2;
+            }
             redraw();
-        } else if (currentTool === "move" && selectedShapes.length > 0 && !isMarqueeActive) {
+        } else if (isCurveDragging && activeCurveShape) {
             selectedShapes.forEach(s => {
                 if (s.type === "draw") {
                     const dx = curX - s._dragOffset.x, dy = curY - s._dragOffset.y;
@@ -406,9 +493,11 @@ document.addEventListener("DOMContentLoaded", async () => {
                 } else if (s.type === "arrow") {
                     s.x1 = curX - s._dragOffset.x1; s.y1 = curY - s._dragOffset.y1;
                     s.x2 = curX - s._dragOffset.x2; s.y2 = curY - s._dragOffset.y2;
-                    if (s.cpX !== null && s.cpX !== undefined) {
-                        s.cpX = curX - s._dragOffset.cpX;
-                        s.cpY = curY - s._dragOffset.cpY;
+                    if (s.controlPoints) {
+                        s.controlPoints.forEach((p, i) => {
+                            p.x = curX - s._dragOffset.controlPoints[i].x;
+                            p.y = curY - s._dragOffset.controlPoints[i].y;
+                        });
                     }
                 } else {
                     s.x = curX - s._dragOffset.x; s.y = curY - s._dragOffset.y;
@@ -442,38 +531,55 @@ document.addEventListener("DOMContentLoaded", async () => {
             tctx.strokeRect(Math.min(startX, curX), Math.min(startY, curY), Math.abs(curX - startX), Math.abs(curY - startY));
         } else if (currentTool === "arrow") {
             tctx.clearRect(0, 0, tempCanvas.width, tempCanvas.height);
-            drawArrow(tctx, startX, startY, curX, curY, currentColor, currentWeight);
+            drawArrow(tctx, startX, startY, curX, curY, currentColor, currentWeight, []);
         }
     };
 
-    function drawArrow(ctx, x1, y1, x2, y2, color, weight, cpX, cpY) {
-        const headLength = 10 + weight * 1.5;
+    function drawArrow(ctx, x1, y1, x2, y2, color, weight, controlPoints = []) {
+        const headLength = 10 + weight * 2;
         ctx.save();
         ctx.strokeStyle = color;
         ctx.fillStyle = color;
         ctx.lineWidth = weight;
-        ctx.lineCap = "butt"; // Ponta mais afiada
-        ctx.lineJoin = "miter";
+        ctx.lineCap = "round"; 
+        ctx.lineJoin = "round";
+
+        let angle;
+        if (controlPoints.length > 0) {
+            const lastCP = controlPoints[controlPoints.length - 1];
+            angle = Math.atan2(y2 - lastCP.y, x2 - lastCP.x);
+        } else {
+            angle = Math.atan2(y2 - y1, x2 - x1);
+        }
+
+        const shaftEndX = x2 - Math.cos(angle) * (headLength * 0.4);
+        const shaftEndY = y2 - Math.sin(angle) * (headLength * 0.4);
 
         ctx.beginPath();
         ctx.moveTo(x1, y1);
-        let angle;
-        if (cpX !== undefined && cpY !== undefined && cpX !== null) {
-            ctx.quadraticCurveTo(cpX, cpY, x2, y2);
-            angle = Math.atan2(y2 - cpY, x2 - cpX);
+        
+        if (controlPoints.length === 0) {
+            ctx.lineTo(shaftEndX, shaftEndY);
+        } else if (controlPoints.length === 1) {
+            ctx.quadraticCurveTo(controlPoints[0].x, controlPoints[0].y, shaftEndX, shaftEndY);
         } else {
-            ctx.lineTo(x2, y2);
-            angle = Math.atan2(y2 - y1, x2 - x1);
+            // Cadeia de Quadráticas (Smooth Spline)
+            for (let i = 0; i < controlPoints.length; i++) {
+                const cp = controlPoints[i];
+                const next = (i < controlPoints.length - 1) 
+                    ? {x: (cp.x + controlPoints[i+1].x) / 2, y: (cp.y + controlPoints[i+1].y) / 2} 
+                    : {x: shaftEndX, y: shaftEndY};
+                ctx.quadraticCurveTo(cp.x, cp.y, next.x, next.y);
+            }
         }
         ctx.stroke();
 
-        // Ponta da Seta (Triangular Sólida)
         ctx.beginPath();
         ctx.moveTo(x2, y2);
-        const x3 = x2 - headLength * Math.cos(angle - Math.PI / 7);
-        const y3 = y2 - headLength * Math.sin(angle - Math.PI / 7);
-        const x4 = x2 - headLength * Math.cos(angle + Math.PI / 7);
-        const y4 = y2 - headLength * Math.sin(angle + Math.PI / 7);
+        const x3 = x2 - headLength * Math.cos(angle - Math.PI / 8); 
+        const y3 = y2 - headLength * Math.sin(angle - Math.PI / 8);
+        const x4 = x2 - headLength * Math.cos(angle + Math.PI / 8);
+        const y4 = y2 - headLength * Math.sin(angle + Math.PI / 8);
         ctx.lineTo(x3, y3);
         ctx.lineTo(x4, y4);
         ctx.closePath();
@@ -513,12 +619,13 @@ document.addEventListener("DOMContentLoaded", async () => {
             const curY = Math.max(0, Math.min(e.clientY - orect.top, orect.height));
             shapes.push({ 
                 type: "arrow", x1: startX, y1: startY, x2: curX, y2: curY, 
-                cpX: null, cpY: null, // Reta por padrão
+                controlPoints: [], // Reta por padrão
                 color: currentColor, weight: currentWeight 
             });
             tctx.clearRect(0, 0, tempCanvas.width, tempCanvas.height); redraw();
         }
         isActionActive = false; activeHandle = null; isCurveDragging = false; activeCurveShape = null;
+        isResizing = false; activeResizeShape = null;
     };
 
     function updateMarqueeUI() {
@@ -546,7 +653,7 @@ document.addEventListener("DOMContentLoaded", async () => {
             return { x: shape.x - r, y: shape.y - r, w: r * 2, h: r * 2 };
         } else if (shape.type === "arrow") {
             const pts = [{x: shape.x1, y: shape.y1}, {x: shape.x2, y: shape.y2}];
-            if (shape.cpX !== undefined && shape.cpX !== null) pts.push({x: shape.cpX, y: shape.cpY});
+            if (shape.controlPoints) shape.controlPoints.forEach(p => pts.push(p));
             const minX = Math.min(...pts.map(p => p.x)), maxX = Math.max(...pts.map(p => p.x));
             const minY = Math.min(...pts.map(p => p.y)), maxY = Math.max(...pts.map(p => p.y));
             return { x: minX, y: minY, w: maxX - minX, h: maxY - minY };
@@ -573,21 +680,32 @@ document.addEventListener("DOMContentLoaded", async () => {
         dctx.fillStyle = "rgba(33, 150, 243, 0.08)";
         dctx.fillRect(x, y, w, h);
         
-        // Handles nos cantos
+        // 8 Alças de Redimensionamento (Corners + Midpoints)
         dctx.setLineDash([]);
         dctx.fillStyle = "white";
-        [[x, y], [x + w, y], [x, y + h], [x + w, y + h]].forEach(([hx, hy]) => {
-            dctx.beginPath(); dctx.arc(hx, hy, 3.5, 0, Math.PI * 2);
+        const hs = [
+            [x, y], [x + w/2, y], [x + w, y],
+            [x, y + h/2], [x + w, y + h/2],
+            [x, y + h], [x + w/2, y + h], [x + w, y + h]
+        ];
+        hs.forEach(([hx, hy]) => {
+            dctx.beginPath(); dctx.arc(hx, hy, 4, 0, Math.PI * 2);
             dctx.fill(); dctx.stroke();
         });
 
-        // Alça de curvatura para setas
+        // Alças de curvatura para setas (Estilo Premium v3.6)
         if (s.type === "arrow") {
-            const hx = s.cpX || (s.x1 + s.x2) / 2;
-            const hy = s.cpY || (s.y1 + s.y2) / 2;
-            dctx.fillStyle = "#FFC107"; // Âmbar para diferenciar
-            dctx.beginPath(); dctx.arc(hx, hy, 5, 0, Math.PI * 2);
-            dctx.fill(); dctx.stroke();
+            const pts = s.controlPoints && s.controlPoints.length > 0 ? s.controlPoints : [{x: (s.x1 + s.x2) / 2, y: (s.y1 + s.y2) / 2}];
+            pts.forEach(p => {
+                dctx.save();
+                dctx.shadowBlur = 4; dctx.shadowColor = "rgba(0,0,0,0.4)";
+                dctx.fillStyle = "#FF9800"; // Laranja vibrante
+                dctx.strokeStyle = "white";
+                dctx.lineWidth = 2;
+                dctx.beginPath(); dctx.arc(p.x, p.y, 7, 0, Math.PI * 2);
+                dctx.fill(); dctx.stroke();
+                dctx.restore();
+            });
         }
         dctx.restore();
     }
@@ -629,7 +747,7 @@ document.addEventListener("DOMContentLoaded", async () => {
                 dctx.beginPath(); dctx.moveTo(s.points[0].x, s.points[0].y);
                 s.points.forEach(p => dctx.lineTo(p.x, p.y)); dctx.stroke();
             } else if (s.type === "arrow") {
-                drawArrow(dctx, s.x1, s.y1, s.x2, s.y2, s.color, s.weight, s.cpX, s.cpY);
+                drawArrow(dctx, s.x1, s.y1, s.x2, s.y2, s.color, s.weight, s.controlPoints);
             }
         });
 

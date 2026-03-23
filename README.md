@@ -38,7 +38,7 @@ Domine o editor sem tirar as mãos do teclado:
 - `T`: Inserir Texto
 - `P`: Lápis (Pencil)
 - `R`: Retângulo
-- `A`: Desenha Seta Profissional
+- `A`: Desenha Seta Profissional (Curvas Multi-Ponto via clique duplo - v3.6)
 - `Delete / Backspace`: Excluir objeto selecionado
 - `Cmd/Ctrl + Z`: Desfazer
 - `Cmd/Ctrl + Y`: Refazer
