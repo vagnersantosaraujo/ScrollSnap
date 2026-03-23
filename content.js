@@ -53,19 +53,27 @@ function freezeFixedElements() {
     const position = style.getPropertyValue("position");
 
     if (position === "fixed" || position === "sticky") {
+      const rect = el.getBoundingClientRect();
+      
       frozenElements.push({
         element: el,
         originalPosition: el.style.position,
+        originalDisplay: el.style.display,
       });
 
-      // Transformamos 'fixed' em 'absolute' para que ele role junto com a página
-      // em vez de ficar preso no topo do viewport em todos os fragmentos.
       if (position === "fixed") {
-        el.style.setProperty("position", "absolute", "important");
-      }
-      
-      // Transformamos 'sticky' em 'relative' (ou 'static') para o mesmo efeito.
-      if (position === "sticky") {
+        // Lógica Clean Capture:
+        // Se estiver no topo (header) e for largo o suficiente, mantemos como absolute.
+        // Se for lateral, inferior ou pequeno (banners/widgets), ocultamos para não cobrir o conteúdo.
+        const isHeader = rect.top < 100 && rect.height < 300 && rect.width > window.innerWidth * 0.5;
+        
+        if (isHeader) {
+          el.style.setProperty("position", "absolute", "important");
+        } else {
+          el.style.setProperty("display", "none", "important");
+        }
+      } else if (position === "sticky") {
+        // Sticky geralmente é um sub-header ou elemento de contexto; tornamos relativo.
         el.style.setProperty("position", "relative", "important");
       }
     }
@@ -73,11 +81,12 @@ function freezeFixedElements() {
 }
 
 /**
- * Restaura o posicionamento original dos elementos.
+ * Restaura o posicionamento e visibilidade original dos elementos.
  */
 function unfreezeFixedElements() {
   for (const item of frozenElements) {
     item.element.style.position = item.originalPosition;
+    item.element.style.display = item.originalDisplay;
   }
   frozenElements = [];
 }
@@ -95,7 +104,177 @@ function showScrollbar() {
   document.documentElement.style.overflow = originalOverflow;
 }
 
-// ─── Costura dos Fragmentos ───────────────────────────────────────────────────
+// ─── Manipulação de HUD (Heads-Up Display) ────────────────────────────────────
+ 
+ let hudContainer = null;
+ let hudShadow = null;
+ 
+ /**
+  * Cria e injeta o HUD de progresso na página usando Shadow DOM.
+  */
+ function createHUD() {
+   if (hudContainer) return;
+ 
+   hudContainer = document.createElement("div");
+   hudContainer.id = "scrollsnap-hud-container";
+   
+   // Estilos básicos do host para garantir que ele fique flutuando
+   Object.assign(hudContainer.style, {
+     position: "fixed",
+     top: "24px",
+     left: "50%",
+     transform: "translateX(-50%)",
+     zIndex: "2147483647",
+     pointerEvents: "none",
+     fontFamily: "'Roboto', system-ui, sans-serif"
+   });
+ 
+   hudShadow = hudContainer.attachShadow({ mode: "closed" });
+ 
+   const style = document.createElement("style");
+   style.textContent = `
+     :host {
+       --primary: #1A73E8;
+       --on-primary: #FFFFFF;
+       --surface: #FFFFFF;
+       --error: #B00020;
+       --outline: #DADCE0;
+       --shadow: 0 4px 12px rgba(0,0,0,0.15);
+     }
+     .hud-card {
+       background: var(--surface);
+       color: #202124;
+       padding: 16px 20px;
+       border-radius: 12px;
+       box-shadow: var(--shadow);
+       min-width: 300px;
+       display: flex;
+       flex-direction: column;
+       gap: 12px;
+       pointer-events: auto;
+       border: 1px solid var(--outline);
+       animation: slideDown 0.3s cubic-bezier(0.2, 0, 0, 1);
+     }
+     @keyframes slideDown {
+       from { transform: translateY(-20px); opacity: 0; }
+       to   { transform: translateY(0); opacity: 1; }
+     }
+     .hud-header {
+       display: flex;
+       align-items: center;
+       gap: 10px;
+       font-weight: 700;
+       font-size: 14px;
+       color: var(--primary);
+     }
+     .progress-bar {
+       width: 100%;
+       height: 6px;
+       background: #E8F0FE;
+       border-radius: 3px;
+       overflow: hidden;
+     }
+     .progress-fill {
+       height: 100%;
+       width: 0%;
+       background: var(--primary);
+       transition: width 0.3s ease;
+     }
+     .hud-label {
+       font-size: 12px;
+       color: #5F6368;
+       text-align: center;
+     }
+     .error-box {
+       display: none;
+       background: #FDECEA;
+       color: var(--error);
+       padding: 10px;
+       border-radius: 8px;
+       font-size: 12px;
+       margin-top: 4px;
+     }
+     .btn-close {
+       margin-top: 8px;
+       background: var(--primary);
+       color: white;
+       border: none;
+       padding: 8px;
+       border-radius: 20px;
+       cursor: pointer;
+       font-size: 12px;
+       font-weight: 500;
+     }
+   `;
+ 
+   const card = document.createElement("div");
+   card.className = "hud-card";
+   card.innerHTML = `
+     <div class="hud-header">
+       <span style="font-size: 18px">📸</span>
+       <span>ScrollSnap — Capturando</span>
+     </div>
+     <div class="progress-bar">
+       <div class="progress-fill" id="fill"></div>
+     </div>
+     <div class="hud-label" id="label">Iniciando captura...</div>
+     <div class="error-box" id="error"></div>
+     <button class="btn-close" id="close" style="display: none">Fechar</button>
+   `;
+ 
+   hudShadow.appendChild(style);
+   hudShadow.appendChild(card);
+   document.body.appendChild(hudContainer);
+ 
+   hudShadow.getElementById("close").onclick = () => hideHUD();
+ }
+ 
+ function updateHUD(percent, status) {
+   createHUD();
+   const fill = hudShadow.getElementById("fill");
+   const label = hudShadow.getElementById("label");
+   fill.style.width = `${percent}%`;
+   if (status) label.textContent = status;
+ }
+ 
+ function showHUDError(msg) {
+   createHUD();
+   const error = hudShadow.getElementById("error");
+   const label = hudShadow.getElementById("label");
+   const close = hudShadow.getElementById("close");
+   const bar = hudShadow.querySelector(".progress-bar");
+ 
+   error.textContent = msg;
+   error.style.display = "block";
+   label.style.display = "none";
+   bar.style.display = "none";
+   close.style.display = "block";
+ }
+ 
+ function hideHUD() {
+   if (hudContainer) {
+     hudContainer.remove();
+     hudContainer = null;
+     hudShadow = null;
+   }
+ }
+ 
+ async function setHUDVisibility(visible) {
+   if (hudContainer) {
+     hudContainer.style.display = visible ? "block" : "none";
+     // Se estiver escondendo, aguarda dois frames para garantir que o Chrome 
+     // aplicou a mudança visual antes de prosseguir com a captura.
+     if (!visible) {
+       return new Promise(resolve => {
+         requestAnimationFrame(() => {
+           requestAnimationFrame(resolve);
+         });
+       });
+     }
+   }
+ }
+ 
+ // ─── Costura dos Fragmentos ───────────────────────────────────────────────────
 
 /**
  * Costura os fragmentos capturados num único canvas e retorna dataUrl PNG.
@@ -163,7 +342,7 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
         await waitForFrame();
         await waitForFrame();
         await sleep(150);
-        sendResponse({ ok: true });
+        sendResponse({ ok: true, y: window.scrollY });
       })();
       return true; // Assíncrono
     }
@@ -205,6 +384,32 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
         } catch (error) {
           sendResponse({ ok: false, error: error.message });
         }
+      })();
+      return true; // Assíncrono
+    }
+
+    case "UPDATE_HUD": {
+      updateHUD(message.percent, message.status);
+      sendResponse({ ok: true });
+      return false;
+    }
+
+    case "SHOW_ERROR_HUD": {
+      showHUDError(message.error);
+      sendResponse({ ok: true });
+      return false;
+    }
+
+    case "HIDE_HUD": {
+      hideHUD();
+      sendResponse({ ok: true });
+      return false;
+    }
+
+    case "SET_HUD_VISIBILITY": {
+      (async () => {
+        await setHUDVisibility(message.visible);
+        sendResponse({ ok: true });
       })();
       return true; // Assíncrono
     }

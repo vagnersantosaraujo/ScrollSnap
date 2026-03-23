@@ -1,0 +1,253 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>ScrollSnap — Resultado</title>
+  <style>
+    :root {
+      --primary: #1A73E8;
+      --primary-hover: #1765CC;
+      --surface: #FFFFFF;
+      --background: #F8F9FA;
+      --text-main: #202124;
+      --text-sub: #5F6368;
+      --shadow: 0 4px 20px rgba(0,0,0,0.08);
+      --radius: 16px;
+      --danger: #D93025;
+    }
+    body {
+      background-color: var(--background);
+      color: var(--text-main);
+      font-family: 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      margin: 0;
+      padding: 40px 20px;
+      min-height: 100vh;
+      box-sizing: border-box;
+      user-select: none;
+    }
+    .container { width: 100%; max-width: 1100px; display: flex; flex-direction: column; align-items: center; }
+    
+    .header-card {
+      background: var(--surface);
+      padding: 12px 24px;
+      border-radius: var(--radius);
+      box-shadow: var(--shadow);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      width: 100%;
+      margin-bottom: 32px;
+      box-sizing: border-box;
+      position: sticky;
+      top: 20px;
+      z-index: 2000;
+      border: 1px solid rgba(0,0,0,0.05);
+    }
+    .brand { display: flex; align-items: center; gap: 12px; }
+    .brand img { width: 32px; height: 32px; }
+    .brand-text h1 { font-size: 18px; margin: 0; color: var(--primary); letter-spacing: -0.5px; }
+    .brand-text p { font-size: 11px; color: var(--text-sub); margin: 0; }
+    
+    .actions, .edit-actions { display: flex; gap: 8px; align-items: center; }
+    .edit-actions { display: none; }
+
+    .btn {
+      border: none; padding: 8px 14px; border-radius: 20px;
+      font-weight: 600; font-size: 13px; cursor: pointer;
+      display: flex; align-items: center; gap: 6px;
+      transition: all 0.2s ease; font-family: inherit;
+    }
+    .btn-primary { background-color: var(--primary); color: white; }
+    .btn-primary:hover { background-color: var(--primary-hover); transform: translateY(-1px); }
+    .btn-secondary { background-color: #F1F3F4; color: var(--text-main); }
+    .btn-secondary:hover { background-color: #E8EAED; }
+    .btn-danger-outline { border: 1px solid #DADCE0; background: white; color: var(--danger); width: 36px; height: 36px; padding: 0; justify-content: center; }
+    .btn-danger-outline:hover { background: #FCE8E6; border-color: var(--danger); }
+    .btn-icon { padding: 8px; border-radius: 50%; min-width: 36px; height: 36px; justify-content: center; }
+    .btn-outline { border: 1px solid #DADCE0; background: white; color: var(--text-sub); }
+    .btn-outline.active { border-color: var(--primary); color: var(--primary); background: #E8F0FE; font-weight: 700; }
+
+    .divider { width: 1px; height: 24px; background: #DADCE0; margin: 0 4px; }
+
+    .tool-group { display: flex; align-items: center; gap: 4px; }
+
+    .color-picker { display: flex; gap: 4px; }
+    .color-circle {
+      width: 16px; height: 16px; border-radius: 50%; border: 2px solid transparent; cursor: pointer;
+      transition: transform 0.2s;
+    }
+    .color-circle:hover { transform: scale(1.2); }
+    .color-circle.active { border-color: #5F6368; box-shadow: 0 0 0 2px white inset; }
+
+    .thickness-picker { display: flex; gap: 2px; }
+    .thick-item {
+      width: 24px; height: 24px; display: flex; align-items: center; justify-content: center;
+      border-radius: 4px; cursor: pointer;
+    }
+    .thick-item:hover { background: #F1F3F4; }
+    .thick-item.active { background: #E8F0FE; }
+    .thick-dot { background: #5F6368; border-radius: 50%; }
+
+    .image-viewer {
+      background: var(--surface);
+      padding: 16px;
+      border-radius: var(--radius);
+      box-shadow: var(--shadow);
+      width: 100%;
+      box-sizing: border-box;
+      display: flex;
+      justify-content: center;
+      position: relative;
+      border: 1px solid rgba(0,0,0,0.05);
+      overflow: hidden;
+    }
+    #resultImage {
+      max-width: 100%; height: auto; border-radius: 4px; display: block; pointer-events: none;
+    }
+
+    .edit-overlay {
+      position: absolute; top: 16px; left: 16px; bottom: 16px; right: 16px;
+      display: none; cursor: default;
+    }
+    canvas {
+      position: absolute; top: 0; left: 0; width: 100%; height: 100%;
+      pointer-events: none;
+    }
+    #tempCanvas { z-index: 5; }
+    #drawingCanvas { z-index: 4; }
+
+    .crop-selection {
+      position: absolute; border: 2px solid white;
+      box-shadow: 0 0 0 9999px rgba(0, 0, 0, 0.4);
+      display: none; z-index: 10;
+    }
+    .crop-handle {
+      position: absolute; width: 10px; height: 10px; background: white;
+      border: 2px solid var(--primary);
+      z-index: 20;
+    }
+    .handle-tl { top: -6px; left: -6px; cursor: nw-resize; }
+    .handle-tr { top: -6px; right: -6px; cursor: ne-resize; }
+    .handle-bl { bottom: -6px; left: -6px; cursor: sw-resize; }
+    .handle-br { bottom: -6px; right: -6px; cursor: se-resize; }
+    .handle-tc { top: -6px; left: calc(50% - 6px); cursor: n-resize; }
+    .handle-bc { bottom: -6px; left: calc(50% - 6px); cursor: s-resize; }
+    .handle-lc { left: -6px; top: calc(50% - 6px); cursor: w-resize; }
+    .handle-rc { right: -6px; top: calc(50% - 6px); cursor: e-resize; }
+
+    /* Estilo para input de texto flutuante */
+    .floating-input {
+      position: absolute; border: 2px solid var(--primary); background: white;
+      padding: 4px 8px; font-family: inherit; font-size: 16px; outline: none;
+      border-radius: 4px; box-shadow: 0 2px 10px rgba(0,0,0,0.1); z-index: 100;
+    }
+
+    .toast {
+      position: fixed; bottom: 32px; background: #323336; color: white;
+      padding: 12px 24px; border-radius: 8px; font-size: 14px;
+      opacity: 0; transform: translateY(20px); transition: all 0.3s ease; z-index: 3000;
+    }
+    .toast.show { opacity: 1; transform: translateY(0); }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <div class="header-card">
+      <div class="brand">
+        <img src="icons/icon48.png" alt="ScrollSnap Logo">
+        <div class="brand-text">
+            <h1>ScrollSnap</h1>
+            <p id="statusInfo">Capture ready</p>
+        </div>
+      </div>
+      
+      <!-- Ações Normais -->
+      <div class="actions" id="normalActions">
+        <button id="editBtn" class="btn btn-secondary" title="Editar Captura (🎨)">
+          <span>🎨</span> Edit
+        </button>
+        <button id="copyBtn" class="btn btn-secondary" title="Copiar Imagem (📋)">
+          <span>📋</span> Copy
+        </button>
+        <button id="downloadBtn" class="btn btn-primary" title="Baixar PNG">
+          <span>📥</span> Download
+        </button>
+      </div>
+
+      <!-- Ações de Edição -->
+      <div class="edit-actions" id="editActions">
+        <div class="tool-group">
+            <button id="toolMove" class="btn btn-outline" title="Selecionar e Mover (V)"><span>✥</span></button>
+            <button id="toolCrop" class="btn btn-outline" title="Recortar Imagem (C)"><span>✂️</span></button>
+            <button id="toolStamp" class="btn btn-outline" title="Carimbo Numerado Inteligente (S)">
+                <svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor">
+                    <circle cx="12" cy="12" r="10" fill="none" stroke="currentColor" stroke-width="2"/>
+                    <text x="12" y="16" font-size="11" font-weight="bold" text-anchor="middle" font-family="Segoe UI, Roboto">1</text>
+                </svg>
+            </button>
+            <button id="toolText" class="btn btn-outline" title="Inserir/Editar Texto (T)"><span>🔤</span></button>
+            <button id="toolDraw" class="btn btn-outline" title="Desenhar com Lápis (P)"><span>✏️</span></button>
+            <button id="toolRect" class="btn btn-outline" title="Desenhar Retângulo (R)"><span>⏹️</span></button>
+            <button id="deleteBtn" class="btn btn-danger-outline" title="Excluir selecionado (Del/Backspace)"><span>🗑️</span></button>
+        </div>
+        
+        <div class="divider"></div>
+
+        <div class="color-picker" id="colorPicker">
+            <div class="color-circle" style="background: #E53935;" data-color="#E53935" title="Vermelho"></div>
+            <div class="color-circle" style="background: #1A73E8;" data-color="#1A73E8" title="Azul"></div>
+            <div class="color-circle" style="background: #43A047;" data-color="#43A047" title="Verde"></div>
+            <div class="color-circle active" style="background: #202124;" data-color="#202124" title="Preto"></div>
+        </div>
+
+        <div class="divider"></div>
+
+        <div class="thickness-picker" id="thicknessPicker">
+            <div class="thick-item" data-weight="2" title="Espessura Fina"><div class="thick-dot" style="width:2px; height:2px;"></div></div>
+            <div class="thick-item active" data-weight="5" title="Espessura Normal"><div class="thick-dot" style="width:5px; height:5px;"></div></div>
+            <div class="thick-item" data-weight="9" title="Espessura Grossa"><div class="thick-dot" style="width:9px; height:9px;"></div></div>
+            <div class="thick-item" data-weight="15" title="Espessura Extra"><div class="thick-dot" style="width:14px; height:14px;"></div></div>
+        </div>
+
+        <div class="divider"></div>
+        
+        <div class="tool-group">
+            <button id="undoBtn" class="btn btn-icon btn-secondary" title="Desfazer (Cmd+Z)"><span>↩️</span></button>
+            <button id="redoBtn" class="btn btn-icon btn-secondary" title="Refazer (Cmd+Shift+Z)"><span>↪️</span></button>
+        </div>
+
+        <div class="divider"></div>
+
+        <button id="cancelEditBtn" class="btn btn-secondary" title="Sair do Editor (Esc)">Cancel</button>
+        <button id="applyEditBtn" class="btn btn-primary" title="Confirmar e Salvar">Apply</button>
+      </div>
+    </div>
+
+    <div class="image-viewer" id="imageViewer">
+      <img id="resultImage" alt="Capture result" src="">
+      <div class="edit-overlay" id="editOverlay">
+        <canvas id="drawingCanvas"></canvas>
+        <canvas id="tempCanvas"></canvas>
+        <div class="crop-selection" id="cropSelection">
+          <div class="crop-handle handle-tl" data-handle="tl"></div>
+          <div class="crop-handle handle-tr" data-handle="tr"></div>
+          <div class="crop-handle handle-bl" data-handle="bl"></div>
+          <div class="crop-handle handle-br" data-handle="br"></div>
+          <div class="crop-handle handle-tc" data-handle="tc"></div>
+          <div class="crop-handle handle-bc" data-handle="bc"></div>
+          <div class="crop-handle handle-lc" data-handle="lc"></div>
+          <div class="crop-handle handle-rc" data-handle="rc"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div id="toast" class="toast">Ação concluída!</div>
+
+  <script src="result.js"></script>
+</body>
+</html>

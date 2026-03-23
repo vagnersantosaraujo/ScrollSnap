@@ -1,65 +1,56 @@
-# ScrollSnap — Captura de Página Completa
+# ScrollSnap 📸🚀
 
-![ScrollSnap Icon](icons/icon128.png)
+O **ScrollSnap** é uma extensão de elite para Google Chrome projetada para capturas de tela de página inteira (full-page) com um estúdio de edição integrado e potente. Feito para profissionais que precisam de agilidade e precisão.
 
-Extensão para Google Chrome que captura páginas web inteiras — do cabeçalho ao rodapé — usando rolagem automática e costura nativa via Canvas API. Nenhum dado é enviado a servidores externos.
+## ✨ Funcionalidades Principais
 
-## ✨ Funcionalidades
+### 📸 Captura Inteligente
+- **Single-Click Capture**: Esqueça popups desnecessários. Clique no ícone e a captura começa instantaneamente.
+- **Clean Capture (Anti-Ads)**: Tecnologia inteligente que oculta automaticamente banners invasivos, rodapés fixos e widgets que obstruem o conteúdo durante o scroll, mantendo apenas cabeçalhos legítimos.
+- **Auto-Scrolling**: O ScrollSnap rola a página automaticamente, capturando cada fragmento e costurando-os com precisão de pixel, mesmo em telas Retina/High-DPI.
+- **Shadow DOM HUD**: Uma barra de progresso moderna e elegante aparece no topo da página, isolada dos estilos do site.
 
-- 📸 Captura da página completa com scroll automático
-- 🎨 Interface Material Design 3
-- 🔒 100% local — sem servidores externos
-- ⚡ Suporte a páginas com lazy-load
-- 📥 Download automático em PNG
+### 🎨 Estúdio de Edição (Suite de Anotação)
+Após a captura, você entra em um ambiente de edição **não-destrutivo**:
+- **✂️ Recorte Profissional (Crop Pro)**: Ajuste o enquadramento final com **8 pontos de controle** (cantos e lados) para total liberdade. Permite também arrastar a área selecionada inteira para o posicionamento perfeito.
+- **🔢 Carimbo Inteligente (Stamp v3)**: Marque sequências com um clique. O sistema é inteligente: se você deletar um número ou a tela for limpa, a contagem se ajusta automaticamente (ex: volta ao 1 ao limpar). Ícone vetorial nítido para um visual premium.
+- **T Texto**: Adicione notas e legendas diretamente na imagem com fontes dinâmicas e cores customizáveis.
+- **✏️ Lápis e ⏹️ Formas**: Desenho livre e retângulos com suporte a 4 espessuras e paleta de cores premium.
+- **✥ Movimentação Profissional**: Reposicione qualquer elemento (desenho, texto ou carinho) após a criação.
+- **🌈 Estilização Reativa**: Altere a cor ou espessura de um objeto já existente apenas selecionando-o.
+- **🗑️ Exclusão Individual**: Remova elementos específicos sem perder o resto do trabalho.
 
-## 🚀 Instalação (Modo Desenvolvedor)
+### 🛡️ Privacidade e Segurança
+- **Local-First**: Todo o processamento de imagem e edição ocorre **estritamente no seu navegador**.
+- **Sem Servidores**: Nenhuma imagem é enviada para a nuvem. Seus dados permanecem onde pertencem: com você.
 
-1. Abra o Chrome e acesse `chrome://extensions`
-2. Ative o **Modo do desenvolvedor** (toggle no canto superior direito)
-3. Clique em **"Carregar sem compactação"**
-4. Selecione a pasta `ScrollSnap`
-5. O ícone da extensão aparecerá na barra do Chrome
+---
 
-## 🎯 Como Usar
+## ⌨️ Atalhos de Teclado (Produtividade)
+Domine o editor sem tirar as mãos do teclado:
+- `V`: Selecionar / Mover
+- `C`: Recortar (Crop)
+- `S`: Carimbo Numerado
+- `T`: Inserir Texto
+- `P`: Lápis (Pencil)
+- `R`: Retângulo
+- `Delete / Backspace`: Excluir objeto selecionado
+- `Cmd/Ctrl + Z`: Desfazer
+- `Cmd/Ctrl + Shift + Z`: Refazer
+- `Esc`: Sair do editor ou cancelar ação
 
-1. Navegue até a página que deseja capturar
-2. Clique no ícone do **ScrollSnap** na barra do Chrome
-3. Clique em **"Capturar Página Completa"**
-4. Aguarde a barra de progresso completar
-5. O arquivo PNG será baixado automaticamente
+---
 
-## 📦 Empacotamento para a Chrome Web Store
+## 🛠️ Instalação (Desenvolvedor)
+1. Clone este repositório.
+2. Abra `chrome://extensions/` no seu navegador.
+3. Ative o "Modo do desenvolvedor" (canto superior direito).
+4. Clique em "Carregar sem compactação" e selecione a pasta do projeto.
 
-```bash
-# No painel de desenvolvedores do Chrome
-# chrome://extensions → Empacotar extensão → Selecionar pasta ScrollSnap
-```
+---
 
-Ou via linha de comando:
-```bash
-zip -r scrollsnap-v1.0.0.zip . -x "*.git*" -x "*.DS_Store"
-```
+## 📄 Licença
+Distribuído sob a licença MIT. Veja `LICENSE` para mais informações.
 
-## 🏗️ Arquitetura (Manifest V3)
-
-```
-ScrollSnap/
-├── manifest.json     # Configuração MV3 (permissões: activeTab, scripting)
-├── background.js     # Service Worker — orquestra captura
-├── content.js        # Content Script — scroll + costura via Canvas
-├── popup.html        # Interface MD3
-├── popup.css         # Estilos MD3
-├── popup.js          # Lógica do popup
-└── icons/            # Ícones 16, 48, 128px
-```
-
-## 🔐 Permissões
-
-| Permissão   | Motivo |
-|-------------|--------|
-| `activeTab` | Acesso temporário à aba ativa após clique do usuário |
-| `scripting` | Injeção do content script para scroll e costura |
-
-## 📝 Licença
-
-MIT License © 2026 ScrollSnap
+---
+*Feito com ❤️ para facilitar seu workflow visual.*

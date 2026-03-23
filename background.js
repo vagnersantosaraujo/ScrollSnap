@@ -2,12 +2,9 @@
  * background.js — ScrollSnap Service Worker (Manifest V3)
  *
  * Responsabilidades:
- *  1. Receber "START_CAPTURE" do popup.js
+ *  1. Escutar o clique no ícone da extensão (chrome.action.onClicked)
  *  2. Injetar content.js na aba ativa
- *  3. Obter dimensões da página
- *  4. Loop: scrollar → capturar fragmento visível → acumular
- *  5. Enviar fragmentos ao content script para costura via Canvas
- *  6. Devolver dataUrl final ao popup
+ *  3. Orquestrar a captura e o HUD (Heads-Up Display) de progresso
  */
 
 /** Atraso utilitário em ms. */
@@ -24,11 +21,9 @@ async function ensureContentScriptInjected(tabId) {
       files: ["content.js"],
     });
   } catch (error) {
-    // Se falhar porque a página é restrita (chrome://, edge://, etc.)
     if (error.message.includes("cannot access") || error.message.includes("restricted")) {
-      throw new Error("O ScrollSnap não pode ser usado em páginas do sistema Chrome ou na Web Store por motivos de segurança.");
+      throw new Error("O ScrollSnap não pode ser usado em páginas do sistema Chrome ou na Web Store.");
     }
-    // Para outros erros, registramos mas tentamos prosseguir se o script já estiver lá.
     console.warn("[ScrollSnap] Aviso na injeção:", error.message);
   }
 }
@@ -53,126 +48,127 @@ function sendToContent(tabId, message) {
 
 /**
  * Captura o viewport visível da aba e retorna dataUrl PNG.
+ * Inclui lógica de retentativa para maior robustez.
  * @param {number} tabId
+ * @param {number} retries
  * @returns {Promise<string>} dataUrl
  */
-async function captureViewport(tabId) {
-  try {
-    const tab = await chrome.tabs.get(tabId);
-    return await chrome.tabs.captureVisibleTab(tab.windowId, { format: "png" });
-  } catch (error) {
-    throw new Error("Falha ao capturar a imagem da tela. Verifique se a página carregou corretamente.");
+async function captureViewport(tabId, retries = 3) {
+  for (let i = 0; i < retries; i++) {
+    try {
+      const tab = await chrome.tabs.get(tabId);
+      return await chrome.tabs.captureVisibleTab(tab.windowId, { format: "png" });
+    } catch (error) {
+      if (i === retries - 1) {
+        throw new Error("Não foi possível capturar a imagem da tela após várias tentativas. Verifique se a aba está visível e focada.");
+      }
+      console.warn(`[ScrollSnap] Falha na captura (tentativa ${i+1}), tentando novamente...`, error.message);
+      await sleep(500); // Espera antes de tentar novamente
+    }
   }
 }
 
 /**
- * Orquestra a captura de página completa.
+ * Orquestra a captura de página completa e o HUD.
  * @param {number} tabId
- * @param {function} onProgress - callback(percent: number)
- * @returns {Promise<string>} dataUrl da imagem final
  */
-async function captureFullPage(tabId, onProgress) {
-  await ensureContentScriptInjected(tabId);
-
-  // Obtém metadados da página (altura total, viewport, devicePixelRatio).
-  const pageInfo = await sendToContent(tabId, { action: "GET_PAGE_INFO" });
-  const { totalHeight, viewportHeight, devicePixelRatio } = pageInfo;
-
-  // Calcula quantos fragmentos serão necessários.
-  const stepSize = viewportHeight;
-  const totalSteps = Math.ceil(totalHeight / stepSize);
-  const fragments = [];
-
-  // Oculta scrollbar e congela elementos fixos para não aparecer em duplicidade.
-  await sendToContent(tabId, { action: "HIDE_SCROLLBAR" });
-  await sendToContent(tabId, { action: "FREEZE_FIXED" });
-
+async function runCaptureFlow(tabId) {
   try {
-    for (let step = 0; step < totalSteps; step++) {
-      const scrollY = step * stepSize;
+    await ensureContentScriptInjected(tabId);
 
-      // Rola a página para a posição desejada e aguarda lazy-load.
-      await sendToContent(tabId, { action: "SCROLL_TO", y: scrollY });
-      // Pequena pausa adicional para elementos dinâmicos renderizarem.
-      await sleep(200);
+    // Inicializa o HUD
+    const updateHUD = (percent, status) => {
+      sendToContent(tabId, { action: "UPDATE_HUD", percent, status }).catch(() => {});
+    };
 
-      // Captura o viewport atual.
-      const dataUrl = await captureViewport(tabId);
+    updateHUD(5, "Analisando a página...");
 
-      // Determina a altura real deste fragmento (último fragmento pode ser menor).
-      const remainingHeight = totalHeight - scrollY;
-      const fragmentHeight = Math.min(stepSize, remainingHeight);
+    // Obtém metadados da página
+    const pageInfo = await sendToContent(tabId, { action: "GET_PAGE_INFO" });
+    const { totalHeight, viewportHeight, devicePixelRatio } = pageInfo;
 
-      fragments.push({
-        dataUrl,
-        scrollY,
-        fragmentHeight,
-        viewportHeight,
-        devicePixelRatio,
-      });
+    const stepSize = viewportHeight;
+    const totalSteps = Math.ceil(totalHeight / stepSize);
+    const fragments = [];
 
-      const percent = Math.round(((step + 1) / totalSteps) * 90);
-      onProgress(percent);
-    }
-  } finally {
-    // Restaura elementos fixos e scrollbar independente de erro.
-    await sendToContent(tabId, { action: "UNFREEZE_FIXED" });
-    await sendToContent(tabId, { action: "SHOW_SCROLLBAR" });
-    // Retorna ao topo da página.
+    // Prepara a página (topo -> ocultar scrollbar -> congelar fixos)
     await sendToContent(tabId, { action: "SCROLL_TO", y: 0 });
+    await sendToContent(tabId, { action: "HIDE_SCROLLBAR" });
+    await sendToContent(tabId, { action: "FREEZE_FIXED" });
+
+    try {
+      for (let step = 0; step < totalSteps; step++) {
+        const scrollY = step * stepSize;
+        
+        updateHUD(
+          Math.round((step / totalSteps) * 80) + 5, 
+          `Capturando fragmento ${step + 1} de ${totalSteps}...`
+        );
+
+        const scrollResult = await sendToContent(tabId, { action: "SCROLL_TO", y: scrollY });
+        const actualY = scrollResult.y;
+
+        await sleep(350); // Aumentado de 250ms para 350ms para garantir renderização de anúncios/lazy-load
+        
+        // Oculta o HUD para não sair no print
+        await sendToContent(tabId, { action: "SET_HUD_VISIBILITY", visible: false });
+        await sleep(60); // Pequeno atraso para garantir que a GPU processou a ocultação
+        const dataUrl = await captureViewport(tabId);
+        await sendToContent(tabId, { action: "SET_HUD_VISIBILITY", visible: true });
+
+        fragments.push({
+          dataUrl,
+          scrollY: actualY,
+          fragmentHeight: viewportHeight,
+          viewportHeight,
+          devicePixelRatio,
+        });
+      }
+    } finally {
+      // Restaura o estado da página
+      await sendToContent(tabId, { action: "UNFREEZE_FIXED" });
+      await sendToContent(tabId, { action: "SHOW_SCROLLBAR" });
+    }
+
+    updateHUD(90, "Costurando a imagem final...");
+
+    const result = await sendToContent(tabId, {
+      action: "STITCH",
+      fragments,
+      totalHeight,
+      viewportWidth: pageInfo.viewportWidth,
+      devicePixelRatio,
+    });
+
+    updateHUD(100, "Concluído! Abrindo resultado...");
+    await sleep(500);
+    await sendToContent(tabId, { action: "HIDE_HUD" });
+
+    // Salva no storage para a página de resultado capturar e limpa o estado anterior do editor
+    await chrome.storage.local.set({ 
+      lastCapture: result.dataUrl,
+      editorState: null 
+    });
+    
+    // Abre a página de resultado customizada
+    chrome.tabs.create({ url: 'result.html' });
+
+  } catch (error) {
+    console.error("[ScrollSnap] Erro:", error);
+    try {
+      // Tenta mostrar o erro no HUD se o content script estiver lá
+      await sendToContent(tabId, { action: "SHOW_ERROR_HUD", error: error.message });
+    } catch (e) {
+      // Fallback: se não puder injetar o HUD, não faz nada (ou poderia usar notificações)
+      console.error("[ScrollSnap] Não foi possível mostrar o erro no HUD.");
+    }
   }
-
-  onProgress(92);
-
-  // Envia fragmentos ao content script para costura via Canvas API.
-  const result = await sendToContent(tabId, {
-    action: "STITCH",
-    fragments,
-    totalHeight,
-    viewportWidth: pageInfo.viewportWidth,
-    devicePixelRatio,
-  });
-
-  onProgress(100);
-  return result.dataUrl;
 }
 
-// ─── Listener de Mensagens ────────────────────────────────────────────────────
+// ─── Disparador (Clique Único no Ícone) ───────────────────────────────────────
 
-chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
-  if (message.action !== "START_CAPTURE") return false;
-
-  // Precisamos retornar true para manter o canal assíncrono aberto.
-  (async () => {
-    try {
-      const [activeTab] = await chrome.tabs.query({
-        active: true,
-        currentWindow: true,
-      });
-
-      if (!activeTab?.id) {
-        sendResponse({ success: false, error: "Nenhuma aba ativa encontrada." });
-        return;
-      }
-
-      const tabId = activeTab.id;
-
-      // Envia progresso de volta ao popup via mensagem separada.
-      const onProgress = (percent) => {
-        chrome.runtime
-          .sendMessage({ action: "PROGRESS", percent })
-          .catch(() => {
-            // Popup pode ter sido fechado; ignora o erro.
-          });
-      };
-
-      const dataUrl = await captureFullPage(tabId, onProgress);
-      sendResponse({ success: true, dataUrl });
-    } catch (error) {
-      console.error("[ScrollSnap] Erro na captura:", error);
-      sendResponse({ success: false, error: error.message });
-    }
-  })();
-
-  return true; // Mantém canal aberto para resposta assíncrona.
+chrome.action.onClicked.addListener((tab) => {
+  if (tab.id) {
+    runCaptureFlow(tab.id);
+  }
 });

@@ -1,0 +1,446 @@
+/**
+ * result.js — Suite de Edição Profissional v2.3: Carimbo Inteligente e SVG.
+ */
+
+document.addEventListener("DOMContentLoaded", async () => {
+    const imgElement = document.getElementById("resultImage");
+    const downloadBtn = document.getElementById("downloadBtn");
+    const copyBtn = document.getElementById("copyBtn");
+    const editBtn = document.getElementById("editBtn");
+    const applyEditBtn = document.getElementById("applyEditBtn");
+    const cancelEditBtn = document.getElementById("cancelEditBtn");
+    
+    const toolMove = document.getElementById("toolMove");
+    const toolCrop = document.getElementById("toolCrop");
+    const toolStamp = document.getElementById("toolStamp");
+    const toolText = document.getElementById("toolText");
+    const toolDraw = document.getElementById("toolDraw");
+    const toolRect = document.getElementById("toolRect");
+    const deleteBtn = document.getElementById("deleteBtn");
+    const undoBtn = document.getElementById("undoBtn");
+    const redoBtn = document.getElementById("redoBtn");
+    
+    const colorPicker = document.getElementById("colorPicker");
+    const thicknessPicker = document.getElementById("thicknessPicker");
+    
+    const normalActions = document.getElementById("normalActions");
+    const editActions = document.getElementById("editActions");
+    const editOverlay = document.getElementById("editOverlay");
+    const cropSelection = document.getElementById("cropSelection");
+    
+    const drawingCanvas = document.getElementById("drawingCanvas");
+    const tempCanvas = document.getElementById("tempCanvas");
+    const dctx = drawingCanvas.getContext("2d");
+    const tctx = tempCanvas.getContext("2d");
+    
+    const statusInfo = document.getElementById("statusInfo");
+    const toast = document.getElementById("toast");
+
+    // --- Core State ---
+    let originalImageDataUrl = null;
+    let flattenedImageDataUrl = null;
+    let isEditMode = false;
+    let currentTool = null;
+    let currentColor = "#202124";
+    let currentWeight = 5;
+    
+    let shapes = [];
+    let history = [];
+    let redoStack = [];
+    let selectedShape = null;
+    
+    let nextStampNumber = 1;
+    let isInputActive = false;
+    let lastClickTime = 0;
+    
+    let isActionActive = false;
+    let activeHandle = null; 
+    let startX, startY;
+    let cropRect = { x: 0, y: 0, w: 0, h: 0 };
+    let dragOffset = { x: 0, y: 0 };
+
+    function showToast(message) {
+        toast.textContent = message; toast.classList.add("show");
+        setTimeout(() => toast.classList.remove("show"), 3000);
+    }
+
+    function updateStampCounter() {
+        const stamps = shapes.filter(s => s.type === "stamp");
+        if (stamps.length === 0) {
+            nextStampNumber = 1;
+        } else {
+            nextStampNumber = Math.max(...stamps.map(s => s.number)) + 1;
+        }
+    }
+
+    function saveState() {
+        history.push(JSON.stringify({ shapes, cropRect, nextStampNumber }));
+        if (history.length > 50) history.shift();
+        redoStack = [];
+    }
+
+    function undo() {
+        if (history.length === 0) return;
+        redoStack.push(JSON.stringify({ shapes, cropRect, nextStampNumber }));
+        const state = JSON.parse(history.pop());
+        shapes = state.shapes; cropRect = state.cropRect; 
+        updateStampCounter(); // Recalcula baseado no novo estado
+        updateCropUI(); redraw();
+    }
+
+    function redo() {
+        if (redoStack.length === 0) return;
+        history.push(JSON.stringify({ shapes, cropRect, nextStampNumber }));
+        const state = JSON.parse(redoStack.pop());
+        shapes = state.shapes; cropRect = state.cropRect; 
+        updateStampCounter(); 
+        updateCropUI(); redraw();
+    }
+
+    // --- Initialization ---
+    try {
+        const data = await chrome.storage.local.get(["lastCapture", "editorState"]);
+        if (data && data.lastCapture) {
+            originalImageDataUrl = data.lastCapture;
+            flattenedImageDataUrl = originalImageDataUrl;
+            if (data.editorState) {
+                const s = JSON.parse(data.editorState);
+                shapes = s.shapes || []; 
+                cropRect = s.cropRect || { x: 0, y: 0, w: 0, h: 0 };
+                updateStampCounter();
+                if (cropRect.w > 10) generateFlattenedImage();
+                else imgElement.src = flattenedImageDataUrl;
+            } else { imgElement.src = flattenedImageDataUrl; }
+        } else {
+            statusInfo.textContent = "Nenhuma captura encontrada.";
+            [downloadBtn, copyBtn, editBtn].forEach(b => b.disabled = true);
+        }
+    } catch (e) { statusInfo.textContent = "Erro ao carregar."; }
+
+    function getScale() {
+        return { x: imgElement.naturalWidth / imgElement.offsetWidth, y: imgElement.naturalHeight / imgElement.offsetHeight };
+    }
+
+    function getFontSize(weight) {
+        const sizes = { 2: 14, 5: 24, 9: 42, 15: 64 };
+        return sizes[weight] || 24;
+    }
+
+    // --- Toolbar ---
+    const switchTool = (tool) => {
+        if (isInputActive) return;
+        currentTool = (currentTool === tool) ? null : tool;
+        [toolMove, toolCrop, toolStamp, toolText, toolDraw, toolRect].forEach(btn => btn.classList.remove("active"));
+        if (currentTool) {
+            const btnId = `tool${tool.charAt(0).toUpperCase() + tool.slice(1)}`;
+            document.getElementById(btnId).classList.add("active");
+        }
+        statusInfo.textContent = currentTool ? `Ferramenta: ${currentTool}` : "Selecione uma ferramenta";
+        selectedShape = null; redraw();
+    };
+
+    toolMove.onclick = () => switchTool("move");
+    toolCrop.onclick = () => switchTool("crop");
+    toolStamp.onclick = () => switchTool("stamp");
+    toolText.onclick = () => switchTool("text");
+    toolDraw.onclick = () => switchTool("draw");
+    toolRect.onclick = () => switchTool("rect");
+    undoBtn.onclick = undo; redoBtn.onclick = redo;
+
+    colorPicker.onclick = (e) => {
+        const circle = e.target.closest(".color-circle");
+        if (circle) {
+            document.querySelectorAll(".color-circle").forEach(c => c.classList.remove("active"));
+            circle.classList.add("active");
+            currentColor = circle.dataset.color;
+            if (selectedShape) { saveState(); selectedShape.color = currentColor; redraw(); }
+        }
+    };
+
+    thicknessPicker.onclick = (e) => {
+        const item = e.target.closest(".thick-item");
+        if (item) {
+            document.querySelectorAll(".thick-item").forEach(i => i.classList.remove("active"));
+            item.classList.add("active");
+            currentWeight = parseInt(item.dataset.weight);
+            if (selectedShape) { saveState(); selectedShape.weight = currentWeight; redraw(); }
+        }
+    };
+
+    // --- Modes ---
+    editBtn.onclick = () => {
+        isEditMode = true;
+        normalActions.style.display = "none"; editActions.style.display = "flex";
+        editOverlay.style.display = "block";
+        imgElement.src = originalImageDataUrl;
+        imgElement.onload = () => {
+            const w = imgElement.offsetWidth, h = imgElement.offsetHeight;
+            [drawingCanvas, tempCanvas].forEach(c => { c.width = w; c.height = h; });
+            switchTool(null); updateCropUI(); redraw();
+        };
+    };
+
+    cancelEditBtn.onclick = () => {
+        if (isInputActive) return;
+        isEditMode = false;
+        normalActions.style.display = "flex"; editActions.style.display = "none";
+        editOverlay.style.display = "none"; cropSelection.style.display = "none";
+        imgElement.src = flattenedImageDataUrl;
+    };
+
+    function isMouseOnShape(x, y, shape) {
+        if (shape.type === "rect") {
+            const m = 6;
+            return x >= shape.x - m && x <= shape.x + shape.w + m && y >= shape.y - m && y <= shape.y + shape.h + m;
+        } else if (shape.type === "draw") {
+            return shape.points.some(p => Math.hypot(p.x - x, p.y - y) < 12);
+        } else if (shape.type === "stamp") {
+            return Math.hypot(shape.x - x, shape.y - y) < 22;
+        } else if (shape.type === "text") {
+            dctx.font = `bold ${getFontSize(shape.weight)}px Segoe UI, Roboto`;
+            const metrics = dctx.measureText(shape.text);
+            const fontHeight = getFontSize(shape.weight);
+            const m = 6;
+            return x >= shape.x - m && x <= shape.x + metrics.width + m && y >= shape.y - m && y <= shape.y + fontHeight + m;
+        }
+        return false;
+    }
+
+    editOverlay.onmousedown = (e) => {
+        if (!isEditMode || !currentTool || isInputActive) return;
+        isActionActive = true;
+        const rect = editOverlay.getBoundingClientRect();
+        startX = e.clientX - rect.left; startY = e.clientY - rect.top;
+
+        const now = Date.now();
+        const isDoubleClick = now - lastClickTime < 300;
+        lastClickTime = now;
+
+        if (currentTool === "move") {
+            const found = [...shapes].reverse().find(s => isMouseOnShape(startX, startY, s));
+            if (isDoubleClick && found && found.type === "text") {
+                isActionActive = false;
+                createTextInput(found.x, found.y, found);
+                return;
+            }
+            selectedShape = found;
+            if (selectedShape) {
+                saveState();
+                if (selectedShape.type === "draw") dragOffset = { x: startX, y: startY };
+                else dragOffset = { x: startX - (selectedShape.x || 0), y: startY - (selectedShape.y || 0) };
+                currentColor = selectedShape.color; currentWeight = selectedShape.weight || 5;
+                updatePickerUI(currentColor, currentWeight); redraw();
+            }
+        } else if (currentTool === "crop") {
+            const handle = e.target.closest(".crop-handle");
+            if (handle) {
+                activeHandle = handle.dataset.handle;
+                saveState();
+            } else if (cropRect.w > 0 && startX >= cropRect.x && startX <= cropRect.x + cropRect.w && startY >= cropRect.y && startY <= cropRect.y + cropRect.h) {
+                activeHandle = "move";
+                dragOffset = { x: startX - cropRect.x, y: startY - cropRect.y };
+                saveState();
+            } else {
+                activeHandle = "new";
+                saveState();
+                cropRect = { x: startX, y: startY, w: 0, h: 0 };
+            }
+        } else if (currentTool === "text") {
+            createTextInput(startX, startY); isActionActive = false;
+        } else if (currentTool === "stamp") {
+            saveState();
+            updateStampCounter(); // Garante numeração fresca
+            shapes.push({ type: "stamp", x: startX, y: startY, number: nextStampNumber++, color: currentColor });
+            redraw(); isActionActive = false;
+        } else if (currentTool === "draw") {
+            saveState();
+            shapes.push({ type: "draw", points: [{x: startX, y: startY}], color: currentColor, weight: currentWeight });
+        } else if (["rect"].includes(currentTool)) {
+            saveState();
+        }
+    };
+
+    function createTextInput(x, y, existingShape = null) {
+        if (isInputActive) return;
+        isInputActive = true;
+        const input = document.createElement("input");
+        input.type = "text"; input.className = "floating-input";
+        input.style.left = (x + 16) + "px"; input.style.top = (y + 16) + "px";
+        const color = existingShape ? existingShape.color : currentColor;
+        const weight = existingShape ? existingShape.weight : currentWeight;
+        input.style.color = color; input.style.fontSize = `${getFontSize(weight)}px`;
+        if (existingShape) input.value = existingShape.text;
+        editOverlay.appendChild(input);
+        setTimeout(() => { input.focus(); input.select(); }, 10);
+
+        const commit = () => {
+            if (input.value.trim()) {
+                saveState();
+                if (existingShape) existingShape.text = input.value;
+                else shapes.push({ type: "text", x, y, text: input.value, color: currentColor, weight: currentWeight });
+                redraw();
+            } else if (existingShape) {
+                saveState(); shapes = shapes.filter(s => s !== existingShape); redraw();
+            }
+            cleanup();
+        };
+        const cleanup = () => { if (input.parentNode) editOverlay.removeChild(input); isInputActive = false; };
+        input.onkeydown = (e) => { if (e.key === "Enter") commit(); else if (e.key === "Escape") cleanup(); };
+        input.onblur = commit;
+    }
+
+    function updatePickerUI(color, weight) {
+        document.querySelectorAll(".color-circle").forEach(c => c.classList.toggle("active", c.dataset.color === color));
+        document.querySelectorAll(".thick-item").forEach(i => i.classList.toggle("active", parseInt(i.dataset.weight) === weight));
+    }
+
+    const SCROLL_THRESHOLD = 60;
+    const SCROLL_SPEED = 12;
+
+    window.onmousemove = (e) => {
+        if (!isEditMode || isInputActive) return;
+        const orect = editOverlay.getBoundingClientRect();
+        const curX = Math.max(0, Math.min(e.clientX - orect.left, orect.width));
+        const curY = Math.max(0, Math.min(e.clientY - orect.top, orect.height));
+
+        if (!isActionActive && currentTool === "move") {
+            const over = shapes.some(s => isMouseOnShape(curX, curY, s));
+            editOverlay.style.cursor = over ? "move" : "default";
+        }
+        if (!isActionActive) return;
+
+        if (e.clientY > window.innerHeight - SCROLL_THRESHOLD) window.scrollBy(0, SCROLL_SPEED);
+        else if (e.clientY < SCROLL_THRESHOLD) window.scrollBy(0, -SCROLL_SPEED);
+
+        if (currentTool === "move" && selectedShape) {
+            if (selectedShape.type === "draw") {
+                const dx = curX - dragOffset.x, dy = curY - dragOffset.y;
+                selectedShape.points = selectedShape.points.map(p => ({ x: p.x + dx, y: p.y + dy }));
+                dragOffset = { x: curX, y: curY };
+            } else {
+                selectedShape.x = curX - dragOffset.x; selectedShape.y = curY - dragOffset.y;
+            }
+            redraw();
+        } else if (currentTool === "crop") {
+            if (activeHandle === "new") {
+                cropRect = { x: Math.min(startX, curX), y: Math.min(startY, curY), w: Math.abs(curX - startX), h: Math.abs(curY - startY) };
+            } else if (activeHandle === "move") {
+                cropRect.x = curX - dragOffset.x; cropRect.y = curY - dragOffset.y;
+            } else {
+                const r = cropRect.x + cropRect.w, b = cropRect.y + cropRect.h;
+                if (activeHandle.includes("t")) { cropRect.h = b - curY; cropRect.y = curY; }
+                if (activeHandle.includes("b")) { cropRect.h = curY - cropRect.y; }
+                if (activeHandle.includes("l")) { cropRect.w = r - curX; cropRect.x = curX; }
+                if (activeHandle.includes("r")) { cropRect.w = curX - cropRect.x; }
+                if (cropRect.w < 0) { cropRect.x = cropRect.x + cropRect.w; cropRect.w = Math.abs(cropRect.w); }
+                if (cropRect.h < 0) { cropRect.y = cropRect.y + cropRect.h; cropRect.h = Math.abs(cropRect.h); }
+            }
+            updateCropUI();
+        } else if (currentTool === "draw") {
+            shapes[shapes.length - 1].points.push({x: curX, y: curY}); redraw();
+        } else if (currentTool === "rect") {
+            tctx.clearRect(0, 0, tempCanvas.width, tempCanvas.height);
+            tctx.strokeStyle = currentColor; tctx.lineWidth = currentWeight;
+            tctx.strokeRect(Math.min(startX, curX), Math.min(startY, curY), Math.abs(curX - startX), Math.abs(curY - startY));
+        }
+    };
+
+    window.onmouseup = (e) => {
+        if (!isActionActive) return;
+        if (currentTool === "rect") {
+            const orect = editOverlay.getBoundingClientRect();
+            const curX = Math.max(0, Math.min(e.clientX - orect.left, orect.width));
+            const curY = Math.max(0, Math.min(e.clientY - orect.top, orect.height));
+            shapes.push({
+                type: "rect", x: Math.min(startX, curX), y: Math.min(startY, curY),
+                w: Math.abs(curX - startX), h: Math.abs(curY - startY),
+                color: currentColor, weight: currentWeight
+            });
+            tctx.clearRect(0, 0, tempCanvas.width, tempCanvas.height); redraw();
+        }
+        isActionActive = false; activeHandle = null;
+    };
+
+    function updateCropUI() {
+        if (cropRect.w > 2) {
+            cropSelection.style.display = "block";
+            cropSelection.style.left = cropRect.x + "px"; cropSelection.style.top = cropRect.y + "px";
+            cropSelection.style.width = cropRect.w + "px"; cropSelection.style.height = cropRect.h + "px";
+        } else { cropSelection.style.display = "none"; }
+    }
+
+    function redraw() {
+        dctx.clearRect(0, 0, drawingCanvas.width, drawingCanvas.height);
+        shapes.forEach(s => {
+            dctx.strokeStyle = s.color; dctx.lineWidth = s.weight || 2;
+            dctx.lineCap = "round"; dctx.lineJoin = "round"; dctx.shadowBlur = 0;
+            if (s === selectedShape) { dctx.save(); dctx.shadowBlur = 10; dctx.shadowColor = s.color; }
+            if (s.type === "rect") dctx.strokeRect(s.x, s.y, s.w, s.h);
+            else if (s.type === "stamp") {
+                const r = 18; dctx.save(); dctx.shadowBlur = 4; dctx.shadowColor = "rgba(0,0,0,0.3)";
+                dctx.beginPath(); dctx.arc(s.x, s.y, r, 0, Math.PI * 2);
+                dctx.fillStyle = s.color; dctx.fill(); dctx.strokeStyle = "white"; dctx.lineWidth = 2; dctx.stroke(); dctx.restore();
+                dctx.fillStyle = "white"; dctx.font = "bold 14px Segoe UI, Roboto"; dctx.textAlign = "center"; dctx.textBaseline = "middle";
+                dctx.fillText(s.number, s.x, s.y);
+            } else if (s.type === "text") {
+                dctx.fillStyle = s.color; dctx.font = `bold ${getFontSize(s.weight)}px Segoe UI, Roboto`;
+                dctx.textBaseline = "top"; dctx.fillText(s.text, s.x, s.y);
+            } else if (s.type === "draw" && s.points.length > 0) {
+                dctx.beginPath(); dctx.moveTo(s.points[0].x, s.points[0].y);
+                s.points.forEach(p => dctx.lineTo(p.x, p.y)); dctx.stroke();
+            }
+            if (s === selectedShape) dctx.restore();
+        });
+    }
+
+    function generateFlattenedImage() {
+        const finalCanvas = document.createElement("canvas");
+        const fctx = finalCanvas.getContext("2d");
+        const img = new Image();
+        img.onload = () => {
+            const scale = getScale();
+            let tx = 0, ty = 0, tw = img.naturalWidth, th = img.naturalHeight;
+            if (cropRect.w > 10) { tx = cropRect.x * scale.x; ty = cropRect.y * scale.y; tw = cropRect.w * scale.x; th = cropRect.h * scale.y; }
+            finalCanvas.width = tw; finalCanvas.height = th;
+            fctx.drawImage(img, tx, ty, tw, th, 0, 0, tw, th);
+            fctx.save(); fctx.scale(scale.x, scale.y); fctx.translate(-tx / scale.x, -ty / scale.y);
+            fctx.drawImage(drawingCanvas, 0, 0); fctx.restore();
+            flattenedImageDataUrl = finalCanvas.toDataURL("image/png");
+            imgElement.src = flattenedImageDataUrl;
+            chrome.storage.local.set({ editorState: JSON.stringify({ shapes, cropRect, nextStampNumber }) });
+        };
+        img.src = originalImageDataUrl;
+    }
+
+    function deleteSelectedShape() {
+        if (!selectedShape) return;
+        saveState(); shapes = shapes.filter(s => s !== selectedShape);
+        const wasStamp = selectedShape.type === "stamp";
+        selectedShape = null; 
+        if (wasStamp) updateStampCounter(); // Recalcula imediato
+        redraw(); showToast("Objeto removido");
+    }
+
+    deleteBtn.onclick = deleteSelectedShape;
+    applyEditBtn.onclick = () => { generateFlattenedImage(); isEditMode = false; cancelEditBtn.click(); showToast("Edições aplicadas!"); };
+
+    window.onkeydown = (e) => {
+        if (isInputActive) return;
+        if (!isEditMode) { if (e.key === "Escape") window.close(); return; }
+        if (e.key === "Escape") { cancelEditBtn.click(); return; }
+        if (e.key === "Delete" || e.key === "Backspace") { if (selectedShape) { e.preventDefault(); deleteSelectedShape(); } return; }
+        const isMod = e.ctrlKey || e.metaKey;
+        if (isMod) {
+            if (e.key.toLowerCase() === "z") { e.preventDefault(); if (e.shiftKey) redo(); else undo(); }
+            else if (e.key.toLowerCase() === "y") { e.preventDefault(); redo(); }
+        } else {
+            const k = e.key.toLowerCase();
+            if (k === "v") switchTool("move"); else if (k === "c") switchTool("crop");
+            else if (k === "s") switchTool("stamp"); else if (k === "t") switchTool("text");
+            else if (k === "p") switchTool("draw"); else if (k === "r") switchTool("rect");
+        }
+    };
+
+    downloadBtn.onclick = () => { const link = document.createElement("a"); link.download = `scrollsnap-${new Date().getTime()}.png`; link.href = flattenedImageDataUrl; link.click(); };
+    copyBtn.onclick = async () => { try { const r = await fetch(flattenedImageDataUrl); const b = await r.blob(); await navigator.clipboard.write([new ClipboardItem({ [b.type]: b })]); showToast("Copiado com sucesso!"); } catch (e) { showToast("Erro ao copiar."); } };
+});
