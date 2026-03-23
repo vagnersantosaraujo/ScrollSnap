@@ -47,17 +47,20 @@ document.addEventListener("DOMContentLoaded", async () => {
     let shapes = [];
     let history = [];
     let redoStack = [];
-    let selectedShape = null;
+    let selectedShapes = []; // Agora suporta múltiplos itens
     
     let nextStampNumber = 1;
     let isInputActive = false;
     let lastClickTime = 0;
     
     let isActionActive = false;
+    let isMarqueeActive = false; // Controle da seleção por área
     let activeHandle = null; 
     let startX, startY;
     let cropRect = { x: 0, y: 0, w: 0, h: 0 };
     let dragOffset = { x: 0, y: 0 };
+    let marqueeRect = { x: 0, y: 0, w: 0, h: 0 };
+    const selectionMarquee = document.getElementById("selectionMarquee");
 
     function showToast(message) {
         toast.textContent = message; toast.classList.add("show");
@@ -84,6 +87,7 @@ document.addEventListener("DOMContentLoaded", async () => {
         redoStack.push(JSON.stringify({ shapes, cropRect, nextStampNumber }));
         const state = JSON.parse(history.pop());
         shapes = state.shapes; cropRect = state.cropRect; 
+        selectedShapes = []; // Limpa seleção para evitar referências quebradas
         updateStampCounter(); // Recalcula baseado no novo estado
         updateCropUI(); redraw();
     }
@@ -93,6 +97,7 @@ document.addEventListener("DOMContentLoaded", async () => {
         history.push(JSON.stringify({ shapes, cropRect, nextStampNumber }));
         const state = JSON.parse(redoStack.pop());
         shapes = state.shapes; cropRect = state.cropRect; 
+        selectedShapes = [];
         updateStampCounter(); 
         updateCropUI(); redraw();
     }
@@ -136,7 +141,7 @@ document.addEventListener("DOMContentLoaded", async () => {
             document.getElementById(btnId).classList.add("active");
         }
         statusInfo.textContent = currentTool ? `Ferramenta: ${currentTool}` : "Selecione uma ferramenta";
-        selectedShape = null; redraw();
+        selectedShapes = []; redraw();
     };
 
     toolMove.onclick = () => switchTool("move");
@@ -153,7 +158,11 @@ document.addEventListener("DOMContentLoaded", async () => {
             document.querySelectorAll(".color-circle").forEach(c => c.classList.remove("active"));
             circle.classList.add("active");
             currentColor = circle.dataset.color;
-            if (selectedShape) { saveState(); selectedShape.color = currentColor; redraw(); }
+            if (selectedShapes.length > 0) {
+                saveState();
+                selectedShapes.forEach(s => s.color = currentColor);
+                redraw();
+            }
         }
     };
 
@@ -163,7 +172,11 @@ document.addEventListener("DOMContentLoaded", async () => {
             document.querySelectorAll(".thick-item").forEach(i => i.classList.remove("active"));
             item.classList.add("active");
             currentWeight = parseInt(item.dataset.weight);
-            if (selectedShape) { saveState(); selectedShape.weight = currentWeight; redraw(); }
+            if (selectedShapes.length > 0) {
+                saveState();
+                selectedShapes.forEach(s => s.weight = currentWeight);
+                redraw();
+            }
         }
     };
 
@@ -216,6 +229,8 @@ document.addEventListener("DOMContentLoaded", async () => {
         const isDoubleClick = now - lastClickTime < 300;
         lastClickTime = now;
 
+        const isMod = e.ctrlKey || e.metaKey;
+
         if (currentTool === "move") {
             const found = [...shapes].reverse().find(s => isMouseOnShape(startX, startY, s));
             if (isDoubleClick && found && found.type === "text") {
@@ -223,13 +238,43 @@ document.addEventListener("DOMContentLoaded", async () => {
                 createTextInput(found.x, found.y, found);
                 return;
             }
-            selectedShape = found;
-            if (selectedShape) {
-                saveState();
-                if (selectedShape.type === "draw") dragOffset = { x: startX, y: startY };
-                else dragOffset = { x: startX - (selectedShape.x || 0), y: startY - (selectedShape.y || 0) };
-                currentColor = selectedShape.color; currentWeight = selectedShape.weight || 5;
-                updatePickerUI(currentColor, currentWeight); redraw();
+
+            if (found) {
+                if (isMod) {
+                    // Seleção Aditiva
+                    if (selectedShapes.includes(found)) {
+                        selectedShapes = selectedShapes.filter(s => s !== found);
+                    } else {
+                        selectedShapes.push(found);
+                    }
+                } else {
+                    // Seleção Única (se não estiver já selecionado, troca; se estiver, mantém para drag conjunto)
+                    if (!selectedShapes.includes(found)) {
+                        selectedShapes = [found];
+                    }
+                }
+                
+                if (selectedShapes.length > 0) {
+                    saveState();
+                    // Prepara offsets para arrasto múltiplo
+                    selectedShapes.forEach(s => {
+                        if (s.type === "draw") s._dragOffset = { x: startX, y: startY };
+                        else s._dragOffset = { x: startX - (s.x || 0), y: startY - (s.y || 0) };
+                    });
+                    
+                    // Sincroniza pickers com o último selecionado
+                    const last = selectedShapes[selectedShapes.length - 1];
+                    updatePickerUI(last.color, last.weight || 5);
+                }
+                redraw();
+            } else {
+                // Clique no vazio: Inicia Marquee
+                if (!isMod) selectedShapes = [];
+                isMarqueeActive = true;
+                marqueeRect = { x: startX, y: startY, w: 0, h: 0 };
+                selectionMarquee.style.display = "block";
+                updateMarqueeUI();
+                redraw();
             }
         } else if (currentTool === "crop") {
             const handle = e.target.closest(".crop-handle");
@@ -303,24 +348,30 @@ document.addEventListener("DOMContentLoaded", async () => {
         const curX = Math.max(0, Math.min(e.clientX - orect.left, orect.width));
         const curY = Math.max(0, Math.min(e.clientY - orect.top, orect.height));
 
-        if (!isActionActive && currentTool === "move") {
+        if (!isActionActive && !isMarqueeActive && currentTool === "move") {
             const over = shapes.some(s => isMouseOnShape(curX, curY, s));
             editOverlay.style.cursor = over ? "move" : "default";
         }
-        if (!isActionActive) return;
+        if (!isActionActive && !isMarqueeActive) return;
 
         if (e.clientY > window.innerHeight - SCROLL_THRESHOLD) window.scrollBy(0, SCROLL_SPEED);
         else if (e.clientY < SCROLL_THRESHOLD) window.scrollBy(0, -SCROLL_SPEED);
 
-        if (currentTool === "move" && selectedShape) {
-            if (selectedShape.type === "draw") {
-                const dx = curX - dragOffset.x, dy = curY - dragOffset.y;
-                selectedShape.points = selectedShape.points.map(p => ({ x: p.x + dx, y: p.y + dy }));
-                dragOffset = { x: curX, y: curY };
-            } else {
-                selectedShape.x = curX - dragOffset.x; selectedShape.y = curY - dragOffset.y;
-            }
+        if (currentTool === "move" && selectedShapes.length > 0 && !isMarqueeActive) {
+            selectedShapes.forEach(s => {
+                if (s.type === "draw") {
+                    const dx = curX - s._dragOffset.x, dy = curY - s._dragOffset.y;
+                    s.points = s.points.map(p => ({ x: p.x + dx, y: p.y + dy }));
+                    s._dragOffset = { x: curX, y: curY };
+                } else {
+                    s.x = curX - s._dragOffset.x; s.y = curY - s._dragOffset.y;
+                }
+            });
             redraw();
+        } else if (isMarqueeActive) {
+            marqueeRect.w = curX - marqueeRect.x;
+            marqueeRect.h = curY - marqueeRect.y;
+            updateMarqueeUI();
         } else if (currentTool === "crop") {
             if (activeHandle === "new") {
                 cropRect = { x: Math.min(startX, curX), y: Math.min(startY, curY), w: Math.abs(curX - startX), h: Math.abs(curY - startY) };
@@ -346,6 +397,20 @@ document.addEventListener("DOMContentLoaded", async () => {
     };
 
     window.onmouseup = (e) => {
+        if (isMarqueeActive) {
+            isMarqueeActive = false;
+            selectionMarquee.style.display = "none";
+            
+            // Seleciona itens dentro do marquee
+            const foundInMarquee = shapes.filter(s => isShapeInMarquee(s, marqueeRect));
+            if (e.ctrlKey || e.metaKey) {
+                // Adiciona novos à seleção
+                foundInMarquee.forEach(s => { if (!selectedShapes.includes(s)) selectedShapes.push(s); });
+            } else {
+                selectedShapes = foundInMarquee;
+            }
+            redraw();
+        }
         if (!isActionActive) return;
         if (currentTool === "rect") {
             const orect = editOverlay.getBoundingClientRect();
@@ -361,6 +426,47 @@ document.addEventListener("DOMContentLoaded", async () => {
         isActionActive = false; activeHandle = null;
     };
 
+    function updateMarqueeUI() {
+        const x = Math.min(marqueeRect.x, marqueeRect.x + marqueeRect.w);
+        const y = Math.min(marqueeRect.y, marqueeRect.y + marqueeRect.h);
+        const w = Math.abs(marqueeRect.w);
+        const h = Math.abs(marqueeRect.h);
+        selectionMarquee.style.left = x + "px";
+        selectionMarquee.style.top = y + "px";
+        selectionMarquee.style.width = w + "px";
+        selectionMarquee.style.height = h + "px";
+    }
+
+    function getShapeBounds(shape) {
+        if (shape.type === "rect") {
+            return { x: shape.x, y: shape.y, w: shape.w, h: shape.h };
+        } else if (shape.type === "draw") {
+            const xs = shape.points.map(p => p.x);
+            const ys = shape.points.map(p => p.y);
+            const minX = Math.min(...xs), maxX = Math.max(...xs);
+            const minY = Math.min(...ys), maxY = Math.max(...ys);
+            return { x: minX, y: minY, w: maxX - minX, h: maxY - minY };
+        } else if (shape.type === "stamp") {
+            const r = 18;
+            return { x: shape.x - r, y: shape.y - r, w: r * 2, h: r * 2 };
+        } else if (shape.type === "text") {
+            const fontHeight = getFontSize(shape.weight);
+            dctx.font = `bold ${fontHeight}px Segoe UI, Roboto`;
+            const metrics = dctx.measureText(shape.text);
+            return { x: shape.x, y: shape.y, w: metrics.width, h: fontHeight };
+        }
+        return { x: 0, y: 0, w: 0, h: 0 };
+    }
+
+    function isShapeInMarquee(shape, marquee) {
+        const bounds = getShapeBounds(shape);
+        const mx = Math.min(marquee.x, marquee.x + marquee.w);
+        const my = Math.min(marquee.y, marquee.y + marquee.h);
+        const mw = Math.abs(marquee.w);
+        const mh = Math.abs(marquee.h);
+        return (bounds.x < mx + mw && bounds.x + bounds.w > mx && bounds.y < my + mh && bounds.y + bounds.h > my);
+    }
+
     function updateCropUI() {
         if (cropRect.w > 2) {
             cropSelection.style.display = "block";
@@ -374,7 +480,8 @@ document.addEventListener("DOMContentLoaded", async () => {
         shapes.forEach(s => {
             dctx.strokeStyle = s.color; dctx.lineWidth = s.weight || 2;
             dctx.lineCap = "round"; dctx.lineJoin = "round"; dctx.shadowBlur = 0;
-            if (s === selectedShape) { dctx.save(); dctx.shadowBlur = 10; dctx.shadowColor = s.color; }
+            const isSelected = selectedShapes.includes(s);
+            if (isSelected) { dctx.save(); dctx.shadowBlur = 10; dctx.shadowColor = s.color; }
             if (s.type === "rect") dctx.strokeRect(s.x, s.y, s.w, s.h);
             else if (s.type === "stamp") {
                 const r = 18; dctx.save(); dctx.shadowBlur = 4; dctx.shadowColor = "rgba(0,0,0,0.3)";
@@ -389,7 +496,7 @@ document.addEventListener("DOMContentLoaded", async () => {
                 dctx.beginPath(); dctx.moveTo(s.points[0].x, s.points[0].y);
                 s.points.forEach(p => dctx.lineTo(p.x, p.y)); dctx.stroke();
             }
-            if (s === selectedShape) dctx.restore();
+            if (isSelected) dctx.restore();
         });
     }
 
@@ -412,23 +519,24 @@ document.addEventListener("DOMContentLoaded", async () => {
         img.src = originalImageDataUrl;
     }
 
-    function deleteSelectedShape() {
-        if (!selectedShape) return;
-        saveState(); shapes = shapes.filter(s => s !== selectedShape);
-        const wasStamp = selectedShape.type === "stamp";
-        selectedShape = null; 
-        if (wasStamp) updateStampCounter(); // Recalcula imediato
-        redraw(); showToast("Objeto removido");
+    function deleteSelectedShapes() {
+        if (selectedShapes.length === 0) return;
+        saveState();
+        const hasStamp = selectedShapes.some(s => s.type === "stamp");
+        shapes = shapes.filter(s => !selectedShapes.includes(s));
+        selectedShapes = [];
+        if (hasStamp) updateStampCounter();
+        redraw(); showToast("Itens removidos");
     }
 
-    deleteBtn.onclick = deleteSelectedShape;
+    deleteBtn.onclick = deleteSelectedShapes;
     applyEditBtn.onclick = () => { generateFlattenedImage(); isEditMode = false; cancelEditBtn.click(); showToast("Edições aplicadas!"); };
 
     window.onkeydown = (e) => {
         if (isInputActive) return;
         if (!isEditMode) { if (e.key === "Escape") window.close(); return; }
         if (e.key === "Escape") { cancelEditBtn.click(); return; }
-        if (e.key === "Delete" || e.key === "Backspace") { if (selectedShape) { e.preventDefault(); deleteSelectedShape(); } return; }
+        if (e.key === "Delete" || e.key === "Backspace") { if (selectedShapes.length > 0) { e.preventDefault(); deleteSelectedShapes(); } return; }
         const isMod = e.ctrlKey || e.metaKey;
         if (isMod) {
             if (e.key.toLowerCase() === "z") { e.preventDefault(); if (e.shiftKey) redo(); else undo(); }
