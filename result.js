@@ -16,6 +16,7 @@ document.addEventListener("DOMContentLoaded", async () => {
     const toolText = document.getElementById("toolText");
     const toolDraw = document.getElementById("toolDraw");
     const toolRect = document.getElementById("toolRect");
+    const toolArrow = document.getElementById("toolArrow");
     const deleteBtn = document.getElementById("deleteBtn");
     const undoBtn = document.getElementById("undoBtn");
     const redoBtn = document.getElementById("redoBtn");
@@ -68,11 +69,11 @@ document.addEventListener("DOMContentLoaded", async () => {
     }
 
     function updateStampCounter() {
-        const stamps = shapes.filter(s => s.type === "stamp");
-        if (stamps.length === 0) {
-            nextStampNumber = 1;
-        } else {
-            nextStampNumber = Math.max(...stamps.map(s => s.number)) + 1;
+        const numbers = shapes.filter(s => s.type === "stamp").map(s => s.number).sort((a,b) => a-b);
+        nextStampNumber = 1;
+        for (let n of numbers) {
+            if (n === nextStampNumber) nextStampNumber++;
+            else if (n > nextStampNumber) break;
         }
     }
 
@@ -150,6 +151,7 @@ document.addEventListener("DOMContentLoaded", async () => {
     toolText.onclick = () => switchTool("text");
     toolDraw.onclick = () => switchTool("draw");
     toolRect.onclick = () => switchTool("rect");
+    toolArrow.onclick = () => switchTool("arrow");
     undoBtn.onclick = undo; redoBtn.onclick = redo;
 
     colorPicker.onclick = (e) => {
@@ -207,6 +209,11 @@ document.addEventListener("DOMContentLoaded", async () => {
             return x >= shape.x - m && x <= shape.x + shape.w + m && y >= shape.y - m && y <= shape.y + shape.h + m;
         } else if (shape.type === "draw") {
             return shape.points.some(p => Math.hypot(p.x - x, p.y - y) < 12);
+        } else if (shape.type === "arrow") {
+            const m = 10;
+            const minX = Math.min(shape.x1, shape.x2) - m, maxX = Math.max(shape.x1, shape.x2) + m;
+            const minY = Math.min(shape.y1, shape.y2) - m, maxY = Math.max(shape.y1, shape.y2) + m;
+            return x >= minX && x <= maxX && y >= minY && y <= maxY;
         } else if (shape.type === "stamp") {
             return Math.hypot(shape.x - x, shape.y - y) < 22;
         } else if (shape.type === "text") {
@@ -300,7 +307,7 @@ document.addEventListener("DOMContentLoaded", async () => {
         } else if (currentTool === "draw") {
             saveState();
             shapes.push({ type: "draw", points: [{x: startX, y: startY}], color: currentColor, weight: currentWeight });
-        } else if (["rect"].includes(currentTool)) {
+        } else if (["rect", "arrow"].includes(currentTool)) {
             saveState();
         }
     };
@@ -393,8 +400,22 @@ document.addEventListener("DOMContentLoaded", async () => {
             tctx.clearRect(0, 0, tempCanvas.width, tempCanvas.height);
             tctx.strokeStyle = currentColor; tctx.lineWidth = currentWeight;
             tctx.strokeRect(Math.min(startX, curX), Math.min(startY, curY), Math.abs(curX - startX), Math.abs(curY - startY));
+        } else if (currentTool === "arrow") {
+            tctx.clearRect(0, 0, tempCanvas.width, tempCanvas.height);
+            drawArrow(tctx, startX, startY, curX, curY, currentColor, currentWeight);
         }
     };
+
+    function drawArrow(ctx, x1, y1, x2, y2, color, weight) {
+        const headLength = 10 + weight; 
+        const angle = Math.atan2(y2 - y1, x2 - x1);
+        ctx.save(); ctx.strokeStyle = color; ctx.fillStyle = color; ctx.lineWidth = weight; ctx.lineCap = "round";
+        ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(x2, y2);
+        ctx.lineTo(x2 - headLength * Math.cos(angle - Math.PI / 6), y2 - headLength * Math.sin(angle - Math.PI / 6));
+        ctx.lineTo(x2 - headLength * Math.cos(angle + Math.PI / 6), y2 - headLength * Math.sin(angle + Math.PI / 6));
+        ctx.closePath(); ctx.fill(); ctx.restore();
+    }
 
     window.onmouseup = (e) => {
         if (isMarqueeActive) {
@@ -421,6 +442,12 @@ document.addEventListener("DOMContentLoaded", async () => {
                 w: Math.abs(curX - startX), h: Math.abs(curY - startY),
                 color: currentColor, weight: currentWeight
             });
+            tctx.clearRect(0, 0, tempCanvas.width, tempCanvas.height); redraw();
+        } else if (currentTool === "arrow") {
+            const orect = editOverlay.getBoundingClientRect();
+            const curX = Math.max(0, Math.min(e.clientX - orect.left, orect.width));
+            const curY = Math.max(0, Math.min(e.clientY - orect.top, orect.height));
+            shapes.push({ type: "arrow", x1: startX, y1: startY, x2: curX, y2: curY, color: currentColor, weight: currentWeight });
             tctx.clearRect(0, 0, tempCanvas.width, tempCanvas.height); redraw();
         }
         isActionActive = false; activeHandle = null;
@@ -449,6 +476,10 @@ document.addEventListener("DOMContentLoaded", async () => {
         } else if (shape.type === "stamp") {
             const r = 18;
             return { x: shape.x - r, y: shape.y - r, w: r * 2, h: r * 2 };
+        } else if (shape.type === "arrow") {
+            const minX = Math.min(shape.x1, shape.x2), maxX = Math.max(shape.x1, shape.x2);
+            const minY = Math.min(shape.y1, shape.y2), maxY = Math.max(shape.y1, shape.y2);
+            return { x: minX, y: minY, w: maxX - minX, h: maxY - minY };
         } else if (shape.type === "text") {
             const fontHeight = getFontSize(shape.weight);
             dctx.font = `bold ${fontHeight}px Segoe UI, Roboto`;
@@ -518,6 +549,8 @@ document.addEventListener("DOMContentLoaded", async () => {
             } else if (s.type === "draw" && s.points.length > 0) {
                 dctx.beginPath(); dctx.moveTo(s.points[0].x, s.points[0].y);
                 s.points.forEach(p => dctx.lineTo(p.x, p.y)); dctx.stroke();
+            } else if (s.type === "arrow") {
+                drawArrow(dctx, s.x1, s.y1, s.x2, s.y2, s.color, s.weight);
             }
         });
 
@@ -571,6 +604,7 @@ document.addEventListener("DOMContentLoaded", async () => {
             if (k === "v") switchTool("move"); else if (k === "c") switchTool("crop");
             else if (k === "s") switchTool("stamp"); else if (k === "t") switchTool("text");
             else if (k === "p") switchTool("draw"); else if (k === "r") switchTool("rect");
+            else if (k === "a") switchTool("arrow");
         }
     };
 

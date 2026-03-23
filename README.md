@@ -38,9 +38,10 @@ Domine o editor sem tirar as mãos do teclado:
 - `T`: Inserir Texto
 - `P`: Lápis (Pencil)
 - `R`: Retângulo
+- `A`: Desenha Seta Profissional
 - `Delete / Backspace`: Excluir objeto selecionado
 - `Cmd/Ctrl + Z`: Desfazer
-- `Cmd/Ctrl + Shift + Z`: Refazer
+- `Cmd/Ctrl + Y`: Refazer
 - `Esc`: Sair do editor ou cancelar ação
 
 ---
