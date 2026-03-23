@@ -13,12 +13,16 @@ O **ScrollSnap** é uma extensão de elite para Google Chrome projetada para cap
 ### 🎨 Estúdio de Edição (Suite de Anotação)
 Após a captura, você entra em um ambiente de edição **não-destrutivo**:
 - **✂️ Recorte Profissional (Crop Pro)**: Ajuste o enquadramento final com **8 pontos de controle** (cantos e lados) para total liberdade. Permite também arrastar a área selecionada inteira para o posicionamento perfeito.
-- **🔢 Carimbo Inteligente (Stamp v3)**: Marque sequências com um clique. O sistema é inteligente: se você deletar um número ou a tela for limpa, a contagem se ajusta automaticamente (ex: volta ao 1 ao limpar). Ícone vetorial nítido para um visual premium.
-- **T Texto**: Adicione notas e legendas diretamente na imagem com fontes dinâmicas e cores customizáveis.
+- **🔢 Carimbo Elite (v3.1)**: Marque sequências com um clique. O sistema é inteligente: se você deletar um número ou a tela for limpa, a contagem se ajusta automaticamente. 
+- **T Texto**: Adicione notas e legendas diretamente na imagem com fontes dinâmicas, edição via clique duplo e tamanhos reais.
 - **✏️ Lápis e ⏹️ Formas**: Desenho livre e retângulos com suporte a 4 espessuras e paleta de cores premium.
 - **✥ Movimentação Profissional**: Reposicione qualquer elemento (desenho, texto ou carinho) após a criação.
 - **🌈 Estilização Reativa**: Altere a cor ou espessura de um objeto já existente apenas selecionando-o.
 - **🗑️ Exclusão Individual**: Remova elementos específicos sem perder o resto do trabalho.
+
+### 📐 Design de Elite (v3.1)
+- **Adeus Emojis**: O ícone do carimbo na barra de ferramentas agora é um **SVG (Scalable Vector Graphics)** de alta fidelidade.
+- **Visual Profissional**: O novo design de **"Badges Sobrepostos"** transmite instantaneamente a ideia de 'passo a passo' ou 'sequenciamento', alinhado com os melhores softwares de edição do mercado. 
 
 ### 🛡️ Privacidade e Segurança
 - **Local-First**: Todo o processamento de imagem e edição ocorre **estritamente no seu navegador**.
