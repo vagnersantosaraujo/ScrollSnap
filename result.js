@@ -455,7 +455,31 @@ document.addEventListener("DOMContentLoaded", async () => {
             const metrics = dctx.measureText(shape.text);
             return { x: shape.x, y: shape.y, w: metrics.width, h: fontHeight };
         }
-        return { x: 0, y: 0, w: 0, h: 0 };
+        return { x: shape.x || 0, y: shape.y || 0, w: shape.w || 0, h: shape.h || 0 };
+    }
+
+    function drawSelectionUI(s) {
+        const b = getShapeBounds(s);
+        const pad = 6;
+        const x = b.x - pad, y = b.y - pad, w = b.w + pad * 2, h = b.h + pad * 2;
+
+        dctx.save();
+        dctx.strokeStyle = "#2196F3";
+        dctx.setLineDash([4, 2]);
+        dctx.lineWidth = 1.5;
+        dctx.strokeRect(x, y, w, h);
+        
+        dctx.fillStyle = "rgba(33, 150, 243, 0.08)";
+        dctx.fillRect(x, y, w, h);
+        
+        // Handles nos cantos
+        dctx.setLineDash([]);
+        dctx.fillStyle = "white";
+        [[x, y], [x + w, y], [x, y + h], [x + w, y + h]].forEach(([hx, hy]) => {
+            dctx.beginPath(); dctx.arc(hx, hy, 3.5, 0, Math.PI * 2);
+            dctx.fill(); dctx.stroke();
+        });
+        dctx.restore();
     }
 
     function isShapeInMarquee(shape, marquee) {
@@ -480,8 +504,7 @@ document.addEventListener("DOMContentLoaded", async () => {
         shapes.forEach(s => {
             dctx.strokeStyle = s.color; dctx.lineWidth = s.weight || 2;
             dctx.lineCap = "round"; dctx.lineJoin = "round"; dctx.shadowBlur = 0;
-            const isSelected = selectedShapes.includes(s);
-            if (isSelected) { dctx.save(); dctx.shadowBlur = 10; dctx.shadowColor = s.color; }
+            
             if (s.type === "rect") dctx.strokeRect(s.x, s.y, s.w, s.h);
             else if (s.type === "stamp") {
                 const r = 18; dctx.save(); dctx.shadowBlur = 4; dctx.shadowColor = "rgba(0,0,0,0.3)";
@@ -496,8 +519,10 @@ document.addEventListener("DOMContentLoaded", async () => {
                 dctx.beginPath(); dctx.moveTo(s.points[0].x, s.points[0].y);
                 s.points.forEach(p => dctx.lineTo(p.x, p.y)); dctx.stroke();
             }
-            if (isSelected) dctx.restore();
         });
+
+        // Passagem secundária para indicadores de seleção (sempre no topo)
+        selectedShapes.forEach(s => drawSelectionUI(s));
     }
 
     function generateFlattenedImage() {
