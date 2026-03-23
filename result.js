@@ -61,6 +61,8 @@ document.addEventListener("DOMContentLoaded", async () => {
     let cropRect = { x: 0, y: 0, w: 0, h: 0 };
     let dragOffset = { x: 0, y: 0 };
     let marqueeRect = { x: 0, y: 0, w: 0, h: 0 };
+    let isCurveDragging = false;
+    let activeCurveShape = null;
     const selectionMarquee = document.getElementById("selectionMarquee");
 
     function showToast(message) {
@@ -118,8 +120,14 @@ document.addEventListener("DOMContentLoaded", async () => {
                 else imgElement.src = flattenedImageDataUrl;
             } else { imgElement.src = flattenedImageDataUrl; }
         } else {
-            statusInfo.textContent = "Nenhuma captura encontrada.";
-            [downloadBtn, copyBtn, editBtn].forEach(b => b.disabled = true);
+            statusInfo.textContent = "Modo de Teste (Sem captura)";
+            // Mock básico para permitir desenho sem imagem
+            originalImageDataUrl = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+ip1sAAAAASUVORK5CYII=";
+            flattenedImageDataUrl = originalImageDataUrl;
+            imgElement.src = originalImageDataUrl;
+            // Força inicialização do canvas
+            [drawingCanvas, tempCanvas].forEach(c => { c.width = 1920; c.height = 1080; });
+            redraw();
         }
     } catch (e) { statusInfo.textContent = "Erro ao carregar."; }
 
@@ -239,6 +247,20 @@ document.addEventListener("DOMContentLoaded", async () => {
         const isMod = e.ctrlKey || e.metaKey;
 
         if (currentTool === "move") {
+            // Verifica alças de curvatura primeiro
+            for (let s of selectedShapes) {
+                if (s.type === "arrow") {
+                    const hx = s.cpX || (s.x1 + s.x2) / 2;
+                    const hy = s.cpY || (s.y1 + s.y2) / 2;
+                    if (Math.hypot(hx - startX, hy - startY) < 10) {
+                        isCurveDragging = true;
+                        activeCurveShape = s;
+                        saveState();
+                        return;
+                    }
+                }
+            }
+
             const found = [...shapes].reverse().find(s => isMouseOnShape(startX, startY, s));
             if (isDoubleClick && found && found.type === "text") {
                 isActionActive = false;
@@ -266,7 +288,14 @@ document.addEventListener("DOMContentLoaded", async () => {
                     // Prepara offsets para arrasto múltiplo
                     selectedShapes.forEach(s => {
                         if (s.type === "draw") s._dragOffset = { x: startX, y: startY };
-                        else s._dragOffset = { x: startX - (s.x || 0), y: startY - (s.y || 0) };
+                        else if (s.type === "arrow") {
+                            s._dragOffset = { 
+                                x1: startX - s.x1, y1: startY - s.y1, 
+                                x2: startX - s.x2, y2: startY - s.y2,
+                                cpX: s.cpX ? startX - s.cpX : null,
+                                cpY: s.cpY ? startY - s.cpY : null
+                            };
+                        } else s._dragOffset = { x: startX - (s.x || 0), y: startY - (s.y || 0) };
                     });
                     
                     // Sincroniza pickers com o último selecionado
@@ -364,12 +393,23 @@ document.addEventListener("DOMContentLoaded", async () => {
         if (e.clientY > window.innerHeight - SCROLL_THRESHOLD) window.scrollBy(0, SCROLL_SPEED);
         else if (e.clientY < SCROLL_THRESHOLD) window.scrollBy(0, -SCROLL_SPEED);
 
-        if (currentTool === "move" && selectedShapes.length > 0 && !isMarqueeActive) {
+        if (isCurveDragging && activeCurveShape) {
+            activeCurveShape.cpX = curX;
+            activeCurveShape.cpY = curY;
+            redraw();
+        } else if (currentTool === "move" && selectedShapes.length > 0 && !isMarqueeActive) {
             selectedShapes.forEach(s => {
                 if (s.type === "draw") {
                     const dx = curX - s._dragOffset.x, dy = curY - s._dragOffset.y;
                     s.points = s.points.map(p => ({ x: p.x + dx, y: p.y + dy }));
                     s._dragOffset = { x: curX, y: curY };
+                } else if (s.type === "arrow") {
+                    s.x1 = curX - s._dragOffset.x1; s.y1 = curY - s._dragOffset.y1;
+                    s.x2 = curX - s._dragOffset.x2; s.y2 = curY - s._dragOffset.y2;
+                    if (s.cpX !== null && s.cpX !== undefined) {
+                        s.cpX = curX - s._dragOffset.cpX;
+                        s.cpY = curY - s._dragOffset.cpY;
+                    }
                 } else {
                     s.x = curX - s._dragOffset.x; s.y = curY - s._dragOffset.y;
                 }
@@ -406,15 +446,39 @@ document.addEventListener("DOMContentLoaded", async () => {
         }
     };
 
-    function drawArrow(ctx, x1, y1, x2, y2, color, weight) {
-        const headLength = 10 + weight; 
-        const angle = Math.atan2(y2 - y1, x2 - x1);
-        ctx.save(); ctx.strokeStyle = color; ctx.fillStyle = color; ctx.lineWidth = weight; ctx.lineCap = "round";
-        ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke();
-        ctx.beginPath(); ctx.moveTo(x2, y2);
-        ctx.lineTo(x2 - headLength * Math.cos(angle - Math.PI / 6), y2 - headLength * Math.sin(angle - Math.PI / 6));
-        ctx.lineTo(x2 - headLength * Math.cos(angle + Math.PI / 6), y2 - headLength * Math.sin(angle + Math.PI / 6));
-        ctx.closePath(); ctx.fill(); ctx.restore();
+    function drawArrow(ctx, x1, y1, x2, y2, color, weight, cpX, cpY) {
+        const headLength = 10 + weight * 1.5;
+        ctx.save();
+        ctx.strokeStyle = color;
+        ctx.fillStyle = color;
+        ctx.lineWidth = weight;
+        ctx.lineCap = "butt"; // Ponta mais afiada
+        ctx.lineJoin = "miter";
+
+        ctx.beginPath();
+        ctx.moveTo(x1, y1);
+        let angle;
+        if (cpX !== undefined && cpY !== undefined && cpX !== null) {
+            ctx.quadraticCurveTo(cpX, cpY, x2, y2);
+            angle = Math.atan2(y2 - cpY, x2 - cpX);
+        } else {
+            ctx.lineTo(x2, y2);
+            angle = Math.atan2(y2 - y1, x2 - x1);
+        }
+        ctx.stroke();
+
+        // Ponta da Seta (Triangular Sólida)
+        ctx.beginPath();
+        ctx.moveTo(x2, y2);
+        const x3 = x2 - headLength * Math.cos(angle - Math.PI / 7);
+        const y3 = y2 - headLength * Math.sin(angle - Math.PI / 7);
+        const x4 = x2 - headLength * Math.cos(angle + Math.PI / 7);
+        const y4 = y2 - headLength * Math.sin(angle + Math.PI / 7);
+        ctx.lineTo(x3, y3);
+        ctx.lineTo(x4, y4);
+        ctx.closePath();
+        ctx.fill();
+        ctx.restore();
     }
 
     window.onmouseup = (e) => {
@@ -447,10 +511,14 @@ document.addEventListener("DOMContentLoaded", async () => {
             const orect = editOverlay.getBoundingClientRect();
             const curX = Math.max(0, Math.min(e.clientX - orect.left, orect.width));
             const curY = Math.max(0, Math.min(e.clientY - orect.top, orect.height));
-            shapes.push({ type: "arrow", x1: startX, y1: startY, x2: curX, y2: curY, color: currentColor, weight: currentWeight });
+            shapes.push({ 
+                type: "arrow", x1: startX, y1: startY, x2: curX, y2: curY, 
+                cpX: null, cpY: null, // Reta por padrão
+                color: currentColor, weight: currentWeight 
+            });
             tctx.clearRect(0, 0, tempCanvas.width, tempCanvas.height); redraw();
         }
-        isActionActive = false; activeHandle = null;
+        isActionActive = false; activeHandle = null; isCurveDragging = false; activeCurveShape = null;
     };
 
     function updateMarqueeUI() {
@@ -477,8 +545,10 @@ document.addEventListener("DOMContentLoaded", async () => {
             const r = 18;
             return { x: shape.x - r, y: shape.y - r, w: r * 2, h: r * 2 };
         } else if (shape.type === "arrow") {
-            const minX = Math.min(shape.x1, shape.x2), maxX = Math.max(shape.x1, shape.x2);
-            const minY = Math.min(shape.y1, shape.y2), maxY = Math.max(shape.y1, shape.y2);
+            const pts = [{x: shape.x1, y: shape.y1}, {x: shape.x2, y: shape.y2}];
+            if (shape.cpX !== undefined && shape.cpX !== null) pts.push({x: shape.cpX, y: shape.cpY});
+            const minX = Math.min(...pts.map(p => p.x)), maxX = Math.max(...pts.map(p => p.x));
+            const minY = Math.min(...pts.map(p => p.y)), maxY = Math.max(...pts.map(p => p.y));
             return { x: minX, y: minY, w: maxX - minX, h: maxY - minY };
         } else if (shape.type === "text") {
             const fontHeight = getFontSize(shape.weight);
@@ -510,6 +580,15 @@ document.addEventListener("DOMContentLoaded", async () => {
             dctx.beginPath(); dctx.arc(hx, hy, 3.5, 0, Math.PI * 2);
             dctx.fill(); dctx.stroke();
         });
+
+        // Alça de curvatura para setas
+        if (s.type === "arrow") {
+            const hx = s.cpX || (s.x1 + s.x2) / 2;
+            const hy = s.cpY || (s.y1 + s.y2) / 2;
+            dctx.fillStyle = "#FFC107"; // Âmbar para diferenciar
+            dctx.beginPath(); dctx.arc(hx, hy, 5, 0, Math.PI * 2);
+            dctx.fill(); dctx.stroke();
+        }
         dctx.restore();
     }
 
@@ -550,7 +629,7 @@ document.addEventListener("DOMContentLoaded", async () => {
                 dctx.beginPath(); dctx.moveTo(s.points[0].x, s.points[0].y);
                 s.points.forEach(p => dctx.lineTo(p.x, p.y)); dctx.stroke();
             } else if (s.type === "arrow") {
-                drawArrow(dctx, s.x1, s.y1, s.x2, s.y2, s.color, s.weight);
+                drawArrow(dctx, s.x1, s.y1, s.x2, s.y2, s.color, s.weight, s.cpX, s.cpY);
             }
         });
 
