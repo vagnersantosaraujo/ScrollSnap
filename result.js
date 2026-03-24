@@ -1,5 +1,5 @@
 /**
- * result.js — Suite de Edição Profissional v3.7: Redimensionamento Universal de Objetos.
+ * result.js — Suite de Edição Profissional v3.8: OCR Real com Tesseract.js.
  */
 
 document.addEventListener("DOMContentLoaded", async () => {
@@ -7,6 +7,7 @@ document.addEventListener("DOMContentLoaded", async () => {
     const downloadBtn = document.getElementById("downloadBtn");
     const copyBtn = document.getElementById("copyBtn");
     const editBtn = document.getElementById("editBtn");
+    const ocrBtn = document.getElementById("ocrBtn");
     const applyEditBtn = document.getElementById("applyEditBtn");
     const cancelEditBtn = document.getElementById("cancelEditBtn");
     
@@ -54,6 +55,7 @@ document.addEventListener("DOMContentLoaded", async () => {
     let isInputActive = false;
     let lastClickTime = 0;
     
+    let isOcrMode = false; // Modo OCR standalone (sem edit mode)
     let isActionActive = false;
     let isMarqueeActive = false; // Controle da seleção por área
     let activeHandle = null; 
@@ -68,6 +70,9 @@ document.addEventListener("DOMContentLoaded", async () => {
     let activeResizeHandle = null; // nw, n, ne, w, e, sw, s, se
     let activeResizeShape = null;
     const selectionMarquee = document.getElementById("selectionMarquee");
+    const textSelectRegion = document.getElementById("textSelectRegion");
+    let isTextSelecting = false;
+    let textSelectRect = { x: 0, y: 0, w: 0, h: 0 };
 
     function showToast(message) {
         toast.textContent = message; toast.classList.add("show");
@@ -149,15 +154,32 @@ document.addEventListener("DOMContentLoaded", async () => {
     }
 
     // --- Toolbar ---
+    const toolNameMap = {
+        move: "toolMove", crop: "toolCrop",
+        stamp: "toolStamp", text: "toolText", draw: "toolDraw",
+        rect: "toolRect", arrow: "toolArrow"
+    };
+    const toolDisplayNames = {
+        move: "Mover", selectText: "Selecionar Texto", crop: "Recortar",
+        stamp: "Carimbo", text: "Texto", draw: "Lápis",
+        rect: "Retângulo", arrow: "Seta"
+    };
     const switchTool = (tool) => {
         if (isInputActive) return;
         currentTool = (currentTool === tool) ? null : tool;
-        [toolMove, toolCrop, toolStamp, toolText, toolDraw, toolRect].forEach(btn => btn.classList.remove("active"));
-        if (currentTool) {
-            const btnId = `tool${tool.charAt(0).toUpperCase() + tool.slice(1)}`;
-            document.getElementById(btnId).classList.add("active");
+        [toolMove, toolCrop, toolStamp, toolText, toolDraw, toolRect, toolArrow].forEach(btn => btn.classList.remove("active"));
+        if (currentTool && toolNameMap[currentTool]) {
+            document.getElementById(toolNameMap[currentTool]).classList.add("active");
         }
-        statusInfo.textContent = currentTool ? `Ferramenta: ${currentTool}` : "Selecione uma ferramenta";
+        // Cursor: I-beam para selectText, default para outras
+        if (currentTool === "selectText") {
+            editOverlay.style.cursor = "text";
+        } else {
+            editOverlay.style.cursor = "default";
+        }
+        statusInfo.textContent = currentTool ? `Ferramenta: ${toolDisplayNames[currentTool] || currentTool}` : "Selecione uma ferramenta";
+        // Limpa seleção de texto visual ao trocar ferramenta
+        textSelectRegion.style.display = "none";
         selectedShapes = []; redraw();
     };
 
@@ -200,6 +222,7 @@ document.addEventListener("DOMContentLoaded", async () => {
 
     // --- Modes ---
     editBtn.onclick = () => {
+        if (isOcrMode) exitOcrMode();
         isEditMode = true;
         normalActions.style.display = "none"; editActions.style.display = "flex";
         editOverlay.style.display = "block";
@@ -209,6 +232,34 @@ document.addEventListener("DOMContentLoaded", async () => {
             [drawingCanvas, tempCanvas].forEach(c => { c.width = w; c.height = h; });
             switchTool(null); updateCropUI(); redraw();
         };
+    };
+
+    // --- OCR Mode (standalone, sem edit mode) ---
+    function enterOcrMode() {
+        isOcrMode = true;
+        editOverlay.style.display = "block";
+        editOverlay.style.cursor = "text";
+        ocrBtn.classList.add("active");
+        statusInfo.textContent = "OCR: Selecione a região do texto";
+        // Garante canvas dimensionados
+        const w = imgElement.offsetWidth, h = imgElement.offsetHeight;
+        [drawingCanvas, tempCanvas].forEach(c => { c.width = w; c.height = h; });
+    }
+
+    function exitOcrMode() {
+        isOcrMode = false;
+        isTextSelecting = false;
+        editOverlay.style.display = "none";
+        editOverlay.style.cursor = "default";
+        textSelectRegion.style.display = "none";
+        ocrBtn.classList.remove("active");
+        statusInfo.textContent = "Capture ready";
+    }
+
+    ocrBtn.onclick = () => {
+        if (isOcrMode) { exitOcrMode(); return; }
+        if (isEditMode) return; // Já está no edit mode
+        enterOcrMode();
     };
 
     cancelEditBtn.onclick = () => {
@@ -242,7 +293,31 @@ document.addEventListener("DOMContentLoaded", async () => {
     }
 
     editOverlay.onmousedown = (e) => {
+        // Modo OCR standalone
+        if (isOcrMode && !isEditMode) {
+            isTextSelecting = true;
+            const rect = editOverlay.getBoundingClientRect();
+            const sx = e.clientX - rect.left;
+            const sy = e.clientY - rect.top;
+            textSelectRect = { x: sx, y: sy, w: 0, h: 0 };
+            textSelectRegion.style.display = "block";
+            updateTextSelectUI();
+            return;
+        }
         if (!isEditMode || !currentTool || isInputActive) return;
+
+        // Ferramenta de Seleção de Texto
+        if (currentTool === "selectText") {
+            isTextSelecting = true;
+            const rect = editOverlay.getBoundingClientRect();
+            const sx = e.clientX - rect.left;
+            const sy = e.clientY - rect.top;
+            textSelectRect = { x: sx, y: sy, w: 0, h: 0 };
+            textSelectRegion.style.display = "block";
+            updateTextSelectUI();
+            return;
+        }
+
         isActionActive = true;
         const rect = editOverlay.getBoundingClientRect();
         startX = e.clientX - rect.left; startY = e.clientY - rect.top;
@@ -427,20 +502,85 @@ document.addEventListener("DOMContentLoaded", async () => {
     const SCROLL_THRESHOLD = 60;
     const SCROLL_SPEED = 12;
 
-    window.onmousemove = (e) => {
+    let autoScrollId = null;
+    let lastMouseMoveEvt = null;
+
+    function startAutoScroll() {
+        if (autoScrollId) return;
+        autoScrollId = setInterval(() => {
+            if (!lastMouseMoveEvt || (!isTextSelecting && !isActionActive && !isMarqueeActive)) {
+                stopAutoScroll();
+                return;
+            }
+            const e = lastMouseMoveEvt;
+            let scrolled = false;
+            if (e.clientY > window.innerHeight - SCROLL_THRESHOLD) {
+                window.scrollBy(0, SCROLL_SPEED);
+                scrolled = true;
+            } else if (e.clientY < SCROLL_THRESHOLD) {
+                window.scrollBy(0, -SCROLL_SPEED);
+                scrolled = true;
+            }
+
+            if (scrolled) {
+                onMouseMoveHandler(e);
+            }
+        }, 16);
+    }
+
+    function stopAutoScroll() {
+        if (autoScrollId) {
+            clearInterval(autoScrollId);
+            autoScrollId = null;
+        }
+    }
+
+    const onMouseMoveHandler = (e) => {
+        lastMouseMoveEvt = e;
+        
+        // Ativa auto-scroll se estiver nas bordas durante arraste
+        if (isTextSelecting || isActionActive || isMarqueeActive) {
+            if (e.clientY > window.innerHeight - SCROLL_THRESHOLD || e.clientY < SCROLL_THRESHOLD) {
+                startAutoScroll();
+            } else {
+                stopAutoScroll();
+            }
+        }
+
+        // Seleção OCR standalone
+        if (isOcrMode && isTextSelecting && !isEditMode) {
+            const orect = editOverlay.getBoundingClientRect();
+            const curX = Math.max(0, Math.min(e.clientX - orect.left, orect.width));
+            const curY = Math.max(0, Math.min(e.clientY - orect.top, orect.height));
+            textSelectRect.w = curX - textSelectRect.x;
+            textSelectRect.h = curY - textSelectRect.y;
+            updateTextSelectUI();
+            return;
+        }
         if (!isEditMode || isInputActive) return;
         const orect = editOverlay.getBoundingClientRect();
         const curX = Math.max(0, Math.min(e.clientX - orect.left, orect.width));
         const curY = Math.max(0, Math.min(e.clientY - orect.top, orect.height));
 
-        if (!isActionActive && !isMarqueeActive && currentTool === "move") {
-            const over = shapes.some(s => isMouseOnShape(curX, curY, s));
-            editOverlay.style.cursor = over ? "move" : "default";
+        // Cursor dinâmico
+        if (!isActionActive && !isMarqueeActive && !isTextSelecting) {
+            if (currentTool === "selectText") {
+                editOverlay.style.cursor = "text";
+            } else if (currentTool === "move") {
+                const over = shapes.some(s => isMouseOnShape(curX, curY, s));
+                editOverlay.style.cursor = over ? "move" : "default";
+            }
         }
-        if (!isActionActive && !isMarqueeActive) return;
 
-        if (e.clientY > window.innerHeight - SCROLL_THRESHOLD) window.scrollBy(0, SCROLL_SPEED);
-        else if (e.clientY < SCROLL_THRESHOLD) window.scrollBy(0, -SCROLL_SPEED);
+        // Seleção de texto: atualiza retângulo
+        if (isTextSelecting) {
+            textSelectRect.w = curX - textSelectRect.x;
+            textSelectRect.h = curY - textSelectRect.y;
+            updateTextSelectUI();
+            return;
+        }
+
+        if (!isActionActive && !isMarqueeActive) return;
 
         if (isResizing && activeResizeShape) {
             const s = activeResizeShape;
@@ -535,6 +675,8 @@ document.addEventListener("DOMContentLoaded", async () => {
         }
     };
 
+    window.onmousemove = onMouseMoveHandler;
+
     function drawArrow(ctx, x1, y1, x2, y2, color, weight, controlPoints = []) {
         const headLength = 10 + weight * 2;
         ctx.save();
@@ -587,7 +729,121 @@ document.addEventListener("DOMContentLoaded", async () => {
         ctx.restore();
     }
 
+    function updateTextSelectUI() {
+        const x = Math.min(textSelectRect.x, textSelectRect.x + textSelectRect.w);
+        const y = Math.min(textSelectRect.y, textSelectRect.y + textSelectRect.h);
+        const w = Math.abs(textSelectRect.w);
+        const h = Math.abs(textSelectRect.h);
+        textSelectRegion.style.left = x + "px";
+        textSelectRegion.style.top = y + "px";
+        textSelectRegion.style.width = w + "px";
+        textSelectRegion.style.height = h + "px";
+    }
+
+    async function copyRegionToClipboard(rx, ry, rw, rh) {
+        if (rw < 5 || rh < 5) return;
+        try {
+            const scale = getScale();
+            const regionCanvas = document.createElement("canvas");
+            const rctx = regionCanvas.getContext("2d");
+            const img = new Image();
+            img.src = originalImageDataUrl;
+            await new Promise(resolve => { img.onload = resolve; });
+
+            // Região em coordenadas nativas da imagem
+            const sx = rx * scale.x;
+            const sy = ry * scale.y;
+            const sw = rw * scale.x;
+            const sh = rh * scale.y;
+
+            regionCanvas.width = sw;
+            regionCanvas.height = sh;
+
+            // Desenha a região da imagem original
+            rctx.drawImage(img, sx, sy, sw, sh, 0, 0, sw, sh);
+
+            // Desenha anotações (shapes) que estejam na região
+            rctx.save();
+            rctx.scale(scale.x, scale.y);
+            rctx.translate(-rx, -ry);
+            rctx.drawImage(drawingCanvas, 0, 0);
+            rctx.restore();
+
+            // OCR com Tesseract.js
+            showToast("🔍 Reconhecendo texto...");
+            statusInfo.textContent = "OCR em andamento...";
+
+            const extBase = typeof chrome !== "undefined" && chrome.runtime ? chrome.runtime.getURL("") : "";
+            const workerPath = extBase + "lib/worker.min.js";
+            const corePath = extBase + "lib/tesseract-core-simd-lstm.wasm.js";
+            const langPath = extBase + "lib/lang";
+
+            const worker = await Tesseract.createWorker("eng+por", undefined, {
+                workerPath,
+                corePath,
+                langPath,
+                gzip: true,
+                cacheMethod: "none",
+                workerBlobURL: false,
+            });
+
+            const { data } = await worker.recognize(regionCanvas);
+            await worker.terminate();
+
+            const extractedText = (data.text || "").trim();
+
+            if (extractedText.length > 0) {
+                await navigator.clipboard.writeText(extractedText);
+                const preview = extractedText.length > 80 ? extractedText.substring(0, 80) + "…" : extractedText;
+                showToast(`📋 Texto copiado: "${preview}"`);
+                statusInfo.textContent = `OCR: ${extractedText.length} caracteres extraídos`;
+            } else {
+                // Fallback: copia como imagem se nenhum texto foi detectado
+                const blob = await new Promise(resolve => regionCanvas.toBlob(resolve, "image/png"));
+                await navigator.clipboard.write([new ClipboardItem({ [blob.type]: blob })]);
+                showToast("Nenhum texto detectado. Região copiada como imagem.");
+                statusInfo.textContent = "OCR: nenhum texto encontrado";
+            }
+        } catch (err) {
+            showToast("Erro no OCR. Região copiada como imagem.");
+            statusInfo.textContent = "Ferramenta: Selecionar Texto";
+            console.error("OCR Error:", err);
+            // Fallback emergencial: tenta copiar como imagem
+            try {
+                const fallbackCanvas = document.createElement("canvas");
+                const fctx = fallbackCanvas.getContext("2d");
+                const scale = getScale();
+                const img2 = new Image();
+                img2.src = originalImageDataUrl;
+                await new Promise(r => { img2.onload = r; });
+                fallbackCanvas.width = rw * scale.x;
+                fallbackCanvas.height = rh * scale.y;
+                fctx.drawImage(img2, rx * scale.x, ry * scale.y, rw * scale.x, rh * scale.y, 0, 0, fallbackCanvas.width, fallbackCanvas.height);
+                const blob = await new Promise(r => fallbackCanvas.toBlob(r, "image/png"));
+                await navigator.clipboard.write([new ClipboardItem({ [blob.type]: blob })]);
+            } catch (e2) { /* silencioso */ }
+        }
+    }
+
     window.onmouseup = (e) => {
+        // Finaliza seleção de texto (edit mode ou OCR standalone)
+        if (isTextSelecting) {
+            isTextSelecting = false;
+            const x = Math.min(textSelectRect.x, textSelectRect.x + textSelectRect.w);
+            const y = Math.min(textSelectRect.y, textSelectRect.y + textSelectRect.h);
+            const w = Math.abs(textSelectRect.w);
+            const h = Math.abs(textSelectRect.h);
+            if (w > 5 && h > 5) {
+                copyRegionToClipboard(x, y, w, h).then(() => {
+                    if (isOcrMode && !isEditMode) exitOcrMode();
+                });
+            } else {
+                if (isOcrMode && !isEditMode) exitOcrMode();
+            }
+            setTimeout(() => { textSelectRegion.style.display = "none"; }, 600);
+            return;
+        }
+
         if (isMarqueeActive) {
             isMarqueeActive = false;
             selectionMarquee.style.display = "none";
@@ -789,8 +1045,11 @@ document.addEventListener("DOMContentLoaded", async () => {
 
     window.onkeydown = (e) => {
         if (isInputActive) return;
-        if (!isEditMode) { if (e.key === "Escape") window.close(); return; }
-        if (e.key === "Escape") { cancelEditBtn.click(); return; }
+        if (!isEditMode && !isOcrMode) { if (e.key === "Escape") window.close(); return; }
+        if (e.key === "Escape") {
+            if (isOcrMode && !isEditMode) { exitOcrMode(); return; }
+            cancelEditBtn.click(); return;
+        }
         if (e.key === "Delete" || e.key === "Backspace") { if (selectedShapes.length > 0) { e.preventDefault(); deleteSelectedShapes(); } return; }
         const isMod = e.ctrlKey || e.metaKey;
         if (isMod) {
@@ -798,7 +1057,9 @@ document.addEventListener("DOMContentLoaded", async () => {
             else if (e.key.toLowerCase() === "y") { e.preventDefault(); redo(); }
         } else {
             const k = e.key.toLowerCase();
-            if (k === "v") switchTool("move"); else if (k === "c") switchTool("crop");
+            if (k === "v") switchTool("move"); 
+            else if (k === "i") { e.preventDefault(); ocrBtn.click(); }
+            else if (k === "c") switchTool("crop");
             else if (k === "s") switchTool("stamp"); else if (k === "t") switchTool("text");
             else if (k === "p") switchTool("draw"); else if (k === "r") switchTool("rect");
             else if (k === "a") switchTool("arrow");

@@ -156,6 +156,17 @@
       display: none;
     }
 
+    /* Text Selection Region */
+    .text-select-region {
+      position: absolute;
+      background: rgba(26, 115, 232, 0.15);
+      border: 2px solid rgba(26, 115, 232, 0.6);
+      border-radius: 3px;
+      pointer-events: none;
+      z-index: 1000;
+      display: none;
+    }
+
     .toast {
       position: fixed; bottom: 32px; background: #323336; color: white;
       padding: 12px 24px; border-radius: 8px; font-size: 14px;
@@ -179,6 +190,15 @@
       <div class="actions" id="normalActions">
         <button id="editBtn" class="btn btn-secondary" title="Editar Captura (🎨)">
           <span>🎨</span> Edit
+        </button>
+        <button id="ocrBtn" class="btn btn-secondary" title="Selecionar Texto - OCR (I)">
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align: middle;">
+                <line x1="12" y1="3" x2="12" y2="21" />
+                <path d="M8 3h8" />
+                <path d="M8 21h8" />
+                <path d="M10 12h4" />
+            </svg>
+            OCR
         </button>
         <button id="copyBtn" class="btn btn-secondary" title="Copiar Imagem (📋)">
           <span>📋</span> Copy
@@ -234,14 +254,14 @@
         <div class="divider"></div>
         
         <div class="tool-group">
-            <button id="undoBtn" class="btn btn-icon btn-secondary" title="Desfazer (Cmd+Z)"><span>↩️</span></button>
-            <button id="redoBtn" class="btn btn-icon btn-secondary" title="Refazer (Cmd+Y)"><span>↪️</span></button>
+            <button id="undoBtn" class="btn btn-icon btn-secondary" title="Desfazer (Ctrl+Z)"><span>↩️</span></button>
+            <button id="redoBtn" class="btn btn-icon btn-secondary" title="Refazer (Ctrl+Y)"><span>↪️</span></button>
         </div>
 
         <div class="divider"></div>
 
         <button id="cancelEditBtn" class="btn btn-secondary" title="Sair do Editor (Esc)">Cancel</button>
-        <button id="applyEditBtn" class="btn btn-primary" title="Confirmar e Salvar">Apply</button>
+        <button id="applyEditBtn" class="btn btn-primary" title="Confirmar e Salvar (Enter)">Apply</button>
       </div>
     </div>
 
@@ -250,6 +270,7 @@
       <div class="edit-overlay" id="editOverlay">
         <canvas id="drawingCanvas"></canvas>
         <canvas id="tempCanvas"></canvas>
+        <div id="textSelectRegion" class="text-select-region"></div>
         <div id="selectionMarquee" class="selection-marquee"></div>
         <div class="crop-selection" id="cropSelection">
           <div class="crop-handle handle-tl" data-handle="tl"></div>
@@ -267,6 +288,7 @@
 
   <div id="toast" class="toast">Ação concluída!</div>
 
+  <script src="lib/tesseract.min.js"></script>
   <script src="result.js"></script>
 </body>
 </html>

@@ -1,55 +1,54 @@
-# ScrollSnap 📸🚀
+# ScrollSnap 📸🚀 (v3.8.0)
 
-O **ScrollSnap** é uma extensão de elite para Google Chrome projetada para capturas de tela de página inteira (full-page) com um estúdio de edição integrado e potente. Feito para profissionais que precisam de agilidade e precisão.
+O **ScrollSnap** é uma extensão de elite para Google Chrome projetada para capturas de tela de página inteira (full-page) com um estúdio de edição integrado e ferramenta de **OCR Real**. Feito para profissionais que precisam de agilidade e precisão.
 
 ## ✨ Funcionalidades Principais
 
+### 🔍 OCR Real & Auto-Scroll (v3.8)
+- **OCR Local Profissional**: Extraia texto de qualquer parte da imagem capturada usando o motor **Tesseract.js**. Processamento 100% local para máxima privacidade.
+- **Auto-Scroll Contínuo**: Selecione áreas que excedem o tamanho da tela. Ao arrastar a seleção para as bordas, a página rola automaticamente de forma suave e contínua.
+- **Fallback Inteligente**: Se nenhum texto for detectado, o ScrollSnap copia a região selecionada como uma imagem (PNG) automaticamente.
+
 ### 📸 Captura Inteligente
-- **Single-Click Capture**: Esqueça popups desnecessários. Clique no ícone e a captura começa instantaneamente.
-- **Clean Capture (Anti-Ads)**: Tecnologia inteligente que oculta automaticamente banners invasivos, rodapés fixos e widgets que obstruem o conteúdo durante o scroll, mantendo apenas cabeçalhos legítimos.
-- **Auto-Scrolling**: O ScrollSnap rola a página automaticamente, capturando cada fragmento e costurando-os com precisão de pixel, mesmo em telas Retina/High-DPI.
-- **Shadow DOM HUD**: Uma barra de progresso moderna e elegante aparece no topo da página, isolada dos estilos do site.
+- **Single-Click Capture**: Clique no ícone e a captura começa instantaneamente.
+- **Clean Capture (Anti-Ads)**: Oculta automaticamente banners, rodapés fixos e widgets que obstruem o conteúdo durante o scroll.
+- **Auto-Scrolling**: Captura e costura fragmentos com precisão de pixel, mesmo em telas Retina/High-DPI.
 
 ### 🎨 Estúdio de Edição (Suite de Anotação)
-Após a captura, você entra em um ambiente de edição **não-destrutivo**:
-- **✂️ Recorte Profissional (Crop Pro)**: Ajuste o enquadramento final com **8 pontos de controle** (cantos e lados) para total liberdade. Permite também arrastar a área selecionada inteira para o posicionamento perfeito.
-- **🔢 Carimbo Elite (v3.1)**: Marque sequências com um clique. O sistema é inteligente: se você deletar um número ou a tela for limpa, a contagem se ajusta automaticamente. 
-- **T Texto**: Adicione notas e legendas diretamente na imagem com fontes dinâmicas, edição via clique duplo e tamanhos reais.
-- **✏️ Lápis e ⏹️ Formas**: Desenho livre e retângulos com suporte a 4 espessuras e paleta de cores premium.
-- **✥ Movimentação Profissional**: Reposicione qualquer elemento (desenho, texto ou carinho) após a criação.
-- **🌈 Estilização Reativa**: Altere a cor ou espessura de um objeto já existente apenas selecionando-o.
-- **🗑️ Exclusão Individual**: Remova elementos específicos sem perder o resto do trabalho.
-
-### 📐 Design de Elite (v3.1)
-- **Adeus Emojis**: O ícone do carimbo na barra de ferramentas agora é um **SVG (Scalable Vector Graphics)** de alta fidelidade.
-- **Visual Profissional**: O novo design de **"Badges Sobrepostos"** transmite instantaneamente a ideia de 'passo a passo' ou 'sequenciamento', alinhado com os melhores softwares de edição do mercado. 
+- **✂️ Recorte Profissional (Crop Pro)**: Ajuste o enquadramento com **8 pontos de controle**.
+- **🔢 Carimbo Elite**: Marque sequências com um clique. A contagem se ajusta automaticamente se itens forem deletados.
+- **T Texto**: Adicione notas com fontes dinâmicas e edição via clique duplo.
+- **✏️ Lápis e ⏹️ Formas**: Desenho livre, setas profissionais e retângulos com suporte a várias espessuras e cores.
+- **✥ Movimentação Profissional**: Reposicione qualquer elemento após a criação.
+- **🌈 Estilização Reativa**: Altere a cor ou espessura de objetos já existentes.
 
 ### 🛡️ Privacidade e Segurança
-- **Local-First**: Todo o processamento de imagem e edição ocorre **estritamente no seu navegador**.
-- **Sem Servidores**: Nenhuma imagem é enviada para a nuvem. Seus dados permanecem onde pertencem: com você.
+- **Local-First**: Todo o processamento de imagem e OCR ocorre **estritamente no seu navegador**.
+- **Sem Servidores**: Nenhuma imagem ou texto é enviado para a nuvem.
 
 ---
 
 ## ⌨️ Atalhos de Teclado (Produtividade)
-Domine o editor sem tirar as mãos do teclado:
+Domine o editor e o OCR sem tirar as mãos do teclado:
+- `I`: Ativar modo **OCR** (standalone ou editor)
 - `V`: Selecionar / Mover
 - `C`: Recortar (Crop)
 - `S`: Carimbo Numerado
 - `T`: Inserir Texto
 - `P`: Lápis (Pencil)
 - `R`: Retângulo
-- `A`: Desenha Seta Profissional (Curvas Multi-Ponto via clique duplo - v3.6)
+- `A`: Desenha Seta Profissional
+- `Enter`: Aplicar e Salvar edições
 - `Delete / Backspace`: Excluir objeto selecionado
-- `Cmd/Ctrl + Z`: Desfazer
-- `Cmd/Ctrl + Y`: Refazer
-- `Esc`: Sair do editor ou cancelar ação
+- `Cmd/Ctrl + Z / Y`: Desfazer / Refazer
+- `Esc`: Cancelar ação ou fechar modo atual
 
 ---
 
 ## 🛠️ Instalação (Desenvolvedor)
 1. Clone este repositório.
-2. Abra `chrome://extensions/` no seu navegador.
-3. Ative o "Modo do desenvolvedor" (canto superior direito).
+2. Abra `chrome://extensions/`.
+3. Ative o "Modo do desenvolvedor".
 4. Clique em "Carregar sem compactação" e selecione a pasta do projeto.
 
 ---
